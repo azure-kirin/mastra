@@ -11,6 +11,8 @@ export type DisabledFeatureButtonProps = {
   label: string;
   tooltipContent: ReactNode;
   docsHref: `https://${string}`;
+  /** Side of the control the tooltip opens on. Defaults to `bottom`. */
+  side?: 'top' | 'right' | 'bottom' | 'left';
 };
 
 /**
@@ -18,7 +20,13 @@ export type DisabledFeatureButtonProps = {
  * The focusable wrapper carries the accessible name and disabled state so the
  * tooltip stays reachable by keyboard while the visual button remains inert.
  */
-export function DisabledFeatureButton({ icon, label, tooltipContent, docsHref }: DisabledFeatureButtonProps) {
+export function DisabledFeatureButton({
+  icon,
+  label,
+  tooltipContent,
+  docsHref,
+  side = 'bottom',
+}: DisabledFeatureButtonProps) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -30,7 +38,7 @@ export function DisabledFeatureButton({ icon, label, tooltipContent, docsHref }:
           </span>
         }
       />
-      <TooltipContent side="bottom" className="max-w-[calc(100dvw-1rem)]">
+      <TooltipContent side={side} className="max-w-[calc(100dvw-1rem)]">
         <span>
           {tooltipContent}{' '}
           <a

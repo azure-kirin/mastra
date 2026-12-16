@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { MastraReactProvider } from '@mastra/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -126,9 +126,9 @@ describe('voice call', () => {
 
       await renderHarness();
 
-      const startButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Start voice call' });
-      expect(startButton.disabled).toBe(false);
-      expect(startButton.getAttribute('aria-disabled')).toBe('true');
+      const startControl = screen.getByRole('button', { name: 'Start voice call' });
+      expect(startControl.getAttribute('aria-disabled')).toBe('true');
+      expect(startControl.getAttribute('tabindex')).toBe('0');
     });
 
     it('explains how to enable calls when the start control is focused', async () => {
@@ -139,7 +139,11 @@ describe('voice call', () => {
       await renderHarness();
       screen.getByRole('button', { name: 'Start voice call' }).focus();
 
-      expect((await screen.findByRole('tooltip')).textContent).toBe('Configure @mastra/livekit to start voice calls.');
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip.textContent).toContain('Add @mastra/livekit to enable voice calls.');
+      expect(within(tooltip).getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
+        'https://mastra.ai/integrations/voice/livekit',
+      );
     });
 
     it('does not request connection details', async () => {
