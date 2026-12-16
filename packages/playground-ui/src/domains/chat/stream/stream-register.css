@@ -1,0 +1,740 @@
+/*
+ * The chat stream's reading register. A chat is a region for reading, not a control panel: it brings one text role
+ * of its own (`read`) and its own gap ladder, named by relationship. Every value is declared once, here, on the
+ * region; the stream's parts read them through `var()` and never restate a number.
+ *
+ * Scoped to the region (`StreamRegister`), not design-system tokens: theme.css stays untouched. The rest of the
+ * stream's type uses Mastra's own roles (`heading`, `subheading`, `body`) through `Txt`.
+ *
+ * Plain (unlayered) CSS on purpose: inside the region these rules win over the layered component styles they adjust
+ * (the markdown renderer, the composer), and nowhere else do they apply.
+ */
+
+[data-stream-register] {
+  /* `read`: the conversation's text. 16/28 (14/24 on a phone, below), regular, emphasis at 600. */
+  --stream-read-size: 1rem;
+  --stream-read-leading: 1.75rem;
+  --stream-read-weight: var(--font-weight-normal);
+  --stream-read-strong: 600;
+
+  /* The ladder: one gap per transition, set by the parent's `gap`. */
+  --stream-gap-turn: 2.5rem; /* 40: before a new turn (a user message or a scheduled-run marker) */
+  --stream-gap-block: 1.5rem; /* 24: between blocks of different voices inside a turn */
+  --stream-gap-paragraph: 1rem; /* 16: between paragraphs and lists of an answer */
+  /* 8: a marker and what it opens; a fold's line and its container; an answer and its icons; the scroll-to-end
+     button and the dock under it */
+  --stream-gap-attach: 0.5rem;
+  --stream-inset: 1rem; /* 16: inside an Act block */
+
+  /* Corners. The stream's corners sit on the 4 px grid: 24 for the composer (the input zone's one container), 16 for a
+     container in the stream, 12 for what sits inside one, 8 for a row's keyboard ring, 4 for a text link's ring. */
+  --stream-composer-radius: 1.5rem; /* 24: the composer, its rings and the dock line's top corners */
+  --stream-bubble-radius: 1rem; /* 16: the user bubble, a container */
+  --stream-fold-radius: 1rem; /* 16: an opened turn's fold, a container */
+  --stream-tracker-radius: 0.75rem; /* 12: a tracker, inside the fold */
+  --stream-well-radius: 0.75rem; /* 12: a plate of code, inside the fold's 16 */
+  --stream-ring-radius: 0.5rem; /* 8: a row's keyboard ring (a fold's line, a suggested prompt) */
+  --stream-link-ring-radius: 0.25rem; /* 4: a text link's keyboard ring (`Code`, "Show more", a search hit, a section) */
+  /* 15: the inner curve of the fold's 16 corner inside its 1 px border. A step row's ring that meets the corner turns
+     on it, so the container's clip never cuts the ring. Derived, so it follows the fold's radius. */
+  --stream-fold-inner-radius: calc(var(--stream-fold-radius) - 1px);
+
+  /* Inside a tracker (Act): Mastra's raised in-flow surface (`card` with the `shadow-raised` rim), padding `inset`. Its
+     header is the Act line (`act-line.tsx`), the dock's line, on a row of 24. */
+  --stream-act-line-row: 1.5rem; /* 24: the header's row; the 30 px icon buttons stand out past it */
+  --stream-act-icon-gap: 0.5rem; /* 8: an icon → its text (a page head's glyph, a suggested prompt's); facts → ID chip */
+  --stream-act-title-gap: 0.5rem; /* 8: the header → description; clears the buttons. A header on two rows, row → row */
+  --stream-act-line-gap: 0.25rem; /* 4: description → meta */
+  --stream-act-actions-gap: 1rem; /* 16: a schedule page head's title → its state and actions */
+  --stream-act-button-gap: 0.5rem; /* 8: the main action → the object's icon button */
+
+  /* A turn's fold: the line, then one hairline container whose rows are the steps. */
+  --stream-fold-row-block: 0.75rem; /* 12: a row's padding, top and bottom */
+  --stream-fold-row-inline: 1rem; /* 16: a row's padding, each side: the container's one left edge */
+  --stream-fold-gap: 0.75rem; /* 12: an opened row's line → its content → `Code` */
+  --stream-detail-label-gap: 0.25rem; /* 4: a pair's label → its value under it; pair → pair is the fold's gap */
+
+  /* A Trace line: a fold's line, the "Thinking" line. */
+  --stream-trace-height: 2rem; /* 32 */
+  /* 8: a fold's line, words → loader → chevron: the stream's icon gap */
+  --stream-trace-gap: var(--stream-act-icon-gap);
+
+  /* A plate of code (a `Code` section, an answer's fenced block): its text from the plate's outer edge. */
+  --stream-well-inset-block: 0.75rem; /* 12 */
+  --stream-well-inset-inline: 1rem; /* 16 */
+  --stream-well-clip-lines: 8; /* a longer section is clipped here, with "Show more" */
+  --stream-well-max: 20rem; /* 320: an opened section scrolls inside this */
+
+  /* The input zone over the composer: one 48 band, a short veil ramp and the dock's 40 slot, which is kept whether
+     the dock shows a line or not and grows with a second one. Text scrolls under the veil, never under the dock. */
+  --stream-scroll-ramp: 0.5rem; /* 8 */
+  --stream-scroll-band: 3rem; /* 48: ramp 8 + dock 40 */
+
+  /* The dock over the input and the column: one row of 40 for each line. */
+  --stream-dock-height: 2.5rem; /* 40: one row */
+  --stream-column: 45rem; /* 720 */
+
+  /* The message block: the answer, the user bubble and the composer are one block on three surfaces (`none`, `fill`,
+     `raised`). Its text takes `read` and sits one corner radius in from the surface's side, so it never stands on a
+     curve; with no surface, on the column's edge. The block's other insets are the surface's own. */
+  --stream-block-inset-none: 0px;
+  --stream-block-inset-fill: var(--stream-bubble-radius); /* 16 */
+  --stream-block-inset-raised: var(--stream-composer-radius); /* 24 */
+  --stream-bubble-inset-block: 0.75rem; /* 12: the bubble's text, top and bottom */
+  --stream-composer-inset-top: 1rem; /* 16: the composer's text, from the top */
+
+  /* The block's action row, one metric on every surface: Mastra's 18 px glyph in its 30 px icon button, 6 apart, in
+     the resting icon ink. */
+  --stream-action-icon: var(--spacing-icon-md); /* 18 */
+  --stream-action-control: var(--spacing-control-md); /* 30 */
+  --stream-action-gap: calc(var(--spacing) * 1.5); /* 6 */
+  --stream-action-ink: var(--muted-icon);
+  /* 6: how far an icon button's padding reaches past its glyph's box. */
+  --stream-action-pad: calc((var(--stream-action-control) - var(--stream-action-icon)) / 2);
+
+  /* On a coarse pointer every control in the row answers a tap over at least 44 × 44, Mastra's touch target
+     (`MessageActions`' `min-h-11 min-w-11`), through an invisible hit area: the glyphs, their boxes and the row stay
+     where a fine pointer has them. */
+  --stream-touch-target: calc(var(--spacing) * 11); /* 44 */
+
+  /* Inline code in an answer, and an object link: a chip in the sentence. The object chip takes the size and the ink of
+     the text it sits in: these are its values in `read` (the answer); a `body` context sets its own (the chip's rules,
+     below). */
+  --stream-chip-size: var(--stream-read-size); /* 16 */
+  --stream-chip-height: 1.5rem; /* 24: inside `read`'s 28 line */
+  --stream-chip-glyph: var(--spacing-icon-sm); /* 16: the copy glyph */
+  --stream-chip-ink: var(--foreground);
+  --stream-chip-align: baseline; /* on the prose's baseline, inside the taller line */
+  --stream-chip-inset: var(--spacing); /* 4: the text from the chip's side */
+  --stream-chip-radius: var(--stream-link-ring-radius); /* 4 */
+  /* 17 at 16: Commit Mono's ascent and descent, the height an inline background covers before its padding. */
+  --stream-mono-content: 1.0625em;
+
+  /* Side bearings: how far a glyph's ink stands in from its box, in Central's 24-unit grid, read off the paths (the
+     ink's end, stroke included). Most Central glyphs reach the keyline 2 units in; the ones that lead a row and stop
+     short of it are named here, once. */
+  --stream-glyph-keyline: calc(var(--stream-action-icon) * 2 / 24); /* 1.5 */
+  --stream-bearing-plus: calc(var(--stream-action-icon) * 4.5 / 24); /* 3.375: IconPlusMedium */
+  --stream-bearing-voice: calc(var(--stream-action-icon) * 4 / 24); /* 3: IconVoiceSimple */
+
+  /* Suggested prompts on an empty thread take the composer's action row: its 18 px glyph, its ink on the vertical the
+     "+" glyph's ink stands on (the composer's text inset), its resting icon ink, and Mastra's `body` role (14/20) in
+     muted ink: an offer to pick, lighter than the conversation's `read`. 48 px rows. The prompt's glyph reaches the
+     keyline. */
+  --stream-prompt-height: 3rem; /* 48 */
+  --stream-prompt-icon: var(--stream-action-icon); /* 18 */
+  --stream-prompt-inset-inline: calc(var(--stream-block-inset-raised) - var(--stream-glyph-keyline)); /* 22.5 */
+  --stream-prompt-icon-gap: var(--stream-act-icon-gap); /* 8: the stream's icon → text, as on an Act title */
+  --stream-prompt-inset-block: calc(
+    (var(--stream-prompt-height) - var(--text-body--line-height)) / 2
+  ); /* 14: 14 + 20 + 14 */
+}
+
+/*
+ * On a phone (Mastra's `max-sm`, under 640; a media query cannot read a custom property) `read` steps down to 14/24: a
+ * phone is held closer, and 16 leaves about 40 characters on a line. 14 is the stream's floor, so the text that serves
+ * the answer stays at its 14/20 and the answer leads by its main ink and its taller line. The chip in the answer takes
+ * the metrics it has in any 14 text. A touch device keeps the composer's input at 16 (`zoom-safe-text`), under which
+ * iOS zooms the page on focus.
+ */
+@media (width < 40rem) {
+  [data-stream-register] {
+    --stream-read-size: 0.875rem;
+    --stream-read-leading: 1.5rem;
+    --stream-chip-height: var(--text-body--line-height); /* 20: inside `read`'s 24 line */
+    --stream-chip-glyph: var(--spacing-icon-xs); /* 14 */
+  }
+}
+
+/*
+ * The message block (`message-block.tsx`). One rule on every surface: the text and the action row take the surface's
+ * inset, and the row's outer glyphs stand on the text's edges by their ink, not their box. A group led by a ghost icon
+ * button reaches out past the text's edge by the button's padding and the glyph's side bearing; a filled button is its
+ * own ink, so its box stands on the edge. The composer is the `raised` block: Mastra's composer parts carry the block's
+ * attributes and keep their own surface.
+ */
+[data-stream-register] [data-message-block] {
+  --stream-lead-bearing: var(--stream-glyph-keyline);
+  --stream-lead-overhang: 0px;
+  --stream-trail-overhang: 0px;
+}
+
+[data-stream-register] [data-message-block='none'] {
+  --stream-block-inset: var(--stream-block-inset-none);
+}
+
+[data-stream-register] [data-message-block='fill'] {
+  --stream-block-inset: var(--stream-block-inset-fill);
+}
+
+[data-stream-register] [data-message-block='raised'] {
+  --stream-block-inset: var(--stream-block-inset-raised);
+}
+
+/* The glyphs named among the side bearings, where they lead a row. Stop is Read aloud while it plays: it keeps Read
+   aloud's place, so the row never moves under the pointer. */
+[data-stream-register]
+  [data-message-block]:has([data-message-block-actions-start] > :first-child [data-central-icon='IconPlusMedium']) {
+  --stream-lead-bearing: var(--stream-bearing-plus);
+}
+
+[data-stream-register]
+  [data-message-block]:has(
+    [data-message-block-actions-start]
+      > :first-child
+      :is([data-central-icon='IconVoiceSimple'], [data-central-icon='IconStopCircle'])
+  ) {
+  --stream-lead-bearing: var(--stream-bearing-voice);
+}
+
+[data-stream-register]
+  [data-message-block]:has([data-message-block-actions-start] > [data-shape='icon'][data-variant='ghost']:first-child) {
+  --stream-lead-overhang: calc(var(--stream-action-pad) + var(--stream-lead-bearing));
+}
+
+[data-stream-register]
+  [data-message-block]:has([data-message-block-actions-end] > [data-shape='icon'][data-variant='ghost']:last-child) {
+  --stream-trail-overhang: calc(var(--stream-action-pad) + var(--stream-glyph-keyline));
+}
+
+[data-stream-register] [data-message-block-text] {
+  padding-inline: var(--stream-block-inset);
+  font-size: var(--stream-read-size);
+  line-height: var(--stream-read-leading);
+  font-weight: var(--stream-read-weight);
+}
+
+[data-stream-register] [data-message-block-text] strong {
+  font-weight: var(--stream-read-strong);
+}
+
+[data-stream-register] [data-message-block='fill'] [data-message-block-text] {
+  padding-block: var(--stream-bubble-inset-block);
+}
+
+[data-stream-register] [data-message-block='raised'] [data-message-block-text] {
+  padding-top: var(--stream-composer-inset-top);
+}
+
+[data-stream-register] [data-message-block-actions] {
+  --control-icon-rest: var(--stream-action-ink);
+
+  padding-inline: var(--stream-block-inset);
+}
+
+[data-stream-register] [data-message-block-actions-start] {
+  gap: var(--stream-action-gap);
+  margin-inline-start: calc(-1 * var(--stream-lead-overhang));
+}
+
+[data-stream-register] [data-message-block-actions-end] {
+  gap: var(--stream-action-gap);
+  margin-inline-end: calc(-1 * var(--stream-trail-overhang));
+}
+
+/*
+ * Touch. Each control's hit area grows to the touch target around its centre, as Mastra's InfoTooltip grows its own
+ * (an empty `::before`), so nothing in the row moves. Controls 6 apart cannot each own 44 across: the areas overlap
+ * between neighbours, so they sit under every control's own box (the row is their stacking context, its groups let
+ * taps through), and a tap on a control's box is always that control's.
+ */
+@media (pointer: coarse) {
+  [data-stream-register] [data-message-block-actions] {
+    isolation: isolate;
+  }
+
+  [data-stream-register] :is([data-message-block-actions-start], [data-message-block-actions-end]) {
+    pointer-events: none;
+  }
+
+  [data-stream-register] :is([data-message-block-actions-start], [data-message-block-actions-end]) > * {
+    pointer-events: auto;
+  }
+
+  [data-stream-register] [data-message-block-actions] :is(button, a[href]) {
+    position: relative;
+  }
+
+  /* An Act's actions, the Act line (the dock's, a tracker's header) and a schedule page's head (the labelled actions,
+     pause / resume, Delete) take the same touch target: the line is the stacking context its hit areas sit in, its
+     groups let taps through to them. */
+  [data-stream-register] :is([data-act-actions], [data-act-line], [data-act-state-actions]) {
+    isolation: isolate;
+  }
+
+  [data-stream-register]
+    :is(
+      [data-act-actions],
+      [data-act-main],
+      [data-stream-controls],
+      [data-act-state-actions],
+      [data-act-state-actions] > div
+    ) {
+    pointer-events: none;
+  }
+
+  [data-stream-register]
+    :is([data-act-actions], [data-dock] [data-act-line], [data-act-state-actions])
+    :is(button, a[href]) {
+    position: relative;
+    pointer-events: auto;
+  }
+
+  /* The last answer's row ends where the input zone's ramp begins: the ramp lets taps through to it. */
+  [data-stream-register] [data-stream-scroll-band] {
+    pointer-events: none;
+  }
+
+  [data-stream-register] [data-stream-scroll-band] > * {
+    pointer-events: auto;
+  }
+
+  /* The chip's copy button (20 or 24 square) takes the touch target too, around its own centre: the chip is the
+     stacking context its area sits in, so the chip's own link keeps its box and the area reaches past the chip. */
+  [data-stream-register] [data-object-link] {
+    isolation: isolate;
+  }
+
+  [data-stream-register] [data-object-link] > button {
+    position: relative;
+  }
+
+  [data-stream-register]
+    :is([data-message-block-actions], [data-act-actions], [data-dock] [data-act-line], [data-act-state-actions])
+    :is(button, a[href])::before,
+  [data-stream-register] [data-object-link] > button::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: -1;
+    width: max(100%, var(--stream-touch-target));
+    height: max(100%, var(--stream-touch-target));
+    translate: -50% -50%;
+  }
+
+  /* The dock's line, the link to its object, answers a tap over its row, 40: past it are the scroll-to-end button's
+     area above and the composer below. */
+  [data-stream-register] [data-dock] [data-act-line] a[data-line-link][href]::before {
+    height: var(--stream-dock-height);
+  }
+
+  /* The scroll-to-end button answers a tap over 44 around its centre, in its own stacking context; 8 above the line,
+     the area stops short of the line's link. */
+  [data-stream-register] [data-dock-scroll] {
+    isolation: isolate;
+  }
+
+  /* Relative for its area only: Mastra's own offsets (centred on its box, 16 off the end) stay off. */
+  [data-stream-register] [data-dock-scroll] > button {
+    position: relative;
+    inset: auto;
+  }
+
+  [data-stream-register] [data-dock-scroll] > button::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: -1;
+    width: max(100%, var(--stream-touch-target));
+    height: max(100%, var(--stream-touch-target));
+    translate: -50% -50%;
+  }
+}
+
+/*
+ * The answer is Studio's markdown renderer on the `read` role. Paragraphs, lists, headings and code blocks are
+ * children of one column whose `gap` is the paragraph step, so no element keeps a margin of its own.
+ */
+[data-stream-register] .stream-answer > .mastra-markdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stream-gap-paragraph);
+  font-size: var(--stream-read-size);
+  line-height: var(--stream-read-leading);
+  font-weight: var(--stream-read-weight);
+}
+
+[data-stream-register] .stream-answer > .mastra-markdown > *,
+[data-stream-register] .stream-answer > .mastra-markdown :is(li, li > p, li > :is(ul, ol)) {
+  margin: 0;
+}
+
+[data-stream-register] .stream-answer > .mastra-markdown :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+
+[data-stream-register] .stream-answer > .mastra-markdown strong {
+  font-weight: var(--stream-read-strong);
+}
+
+/*
+ * Inline code in an answer is a chip: Mastra's inline-code fill, the stream's chip corner, mono at `read`'s size (its
+ * x-height is the prose's: Commit Mono 8.64 at 16 against Mona Sans 8.40; at 14 it would read a size smaller) in the
+ * main ink, 24 tall over a line of 28. Its own line box is the mono's height, inside `read`'s, so neither its fill nor
+ * its text moves the line (at `read`'s leading the mono's metrics would push the line 1 px). A long code string wraps;
+ * each piece keeps the chip's ends.
+ */
+[data-stream-register] .stream-answer :not(pre) > code {
+  border-radius: var(--stream-chip-radius);
+  background: var(--fill);
+  padding: calc((var(--stream-chip-height) - var(--stream-mono-content)) / 2) var(--stream-chip-inset);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--stream-read-size);
+  line-height: var(--stream-mono-content);
+  box-decoration-break: clone;
+}
+
+/*
+ * An object link (`object-link.tsx`) is the same chip holding the shortened ID, which is the link, and its copy button
+ * at the end, on one line. The ID keeps the code's look, not a text link's. Where it only copies (`ObjectIdChip`: on
+ * the object's own page, in its tracker) the chip holds the ID as text: only a chip that links answers hover.
+ * The chip centres a line box shorter than its line's on the text's baseline, so the line keeps its height.
+ */
+[data-stream-register] [data-object-link] {
+  display: inline-flex;
+  align-items: center;
+  height: var(--stream-chip-height);
+  border-radius: var(--stream-chip-radius);
+  background: var(--fill);
+  padding-inline-start: var(--stream-chip-inset);
+  color: var(--stream-chip-ink);
+  font-family: var(--font-mono);
+  font-size: var(--stream-chip-size);
+  line-height: var(--stream-mono-content);
+  white-space: nowrap;
+  vertical-align: var(--stream-chip-align);
+}
+
+/*
+ * The chip takes the size and the ink of the text it sits in, so a reference is never louder than its sentence. In
+ * `read` (an answer, main ink) it keeps the register's values. In `body` text (14/20: a tracker's facts, a
+ * schedule page's ID pair) it is mono at `body`'s 14: Commit Mono's x-height there, 7.56, is the nearest to Mona Sans
+ * 14's 7.35 (13 would be 7.02, and nothing in the stream is under 14). It stands as tall as the line, 20, and fills it,
+ * so the line does not grow; its copy glyph steps down a rung, to 14; it takes the surrounding ink (the facts' muted).
+ */
+[data-stream-register] :is([data-act-meta], [data-stream-pairs] dd) {
+  --stream-chip-size: var(--text-body);
+  --stream-chip-height: var(--text-body--line-height);
+  --stream-chip-glyph: var(--spacing-icon-xs);
+  --stream-chip-ink: currentColor;
+  --stream-chip-align: top; /* as tall as the line: it fills it, so the baseline cannot push the line taller */
+}
+
+/* Hover lays the hover rung over the fill as a state layer: on both themes `--fill-hover` equals `--fill`, so swapping
+   one for the other would show nothing. */
+[data-stream-register] [data-object-link]:has(> a):hover {
+  background-image: linear-gradient(var(--fill-hover), var(--fill-hover));
+}
+
+/* A chip that links steps to the main ink on hover and keyboard focus, as a text link does. */
+[data-stream-register] [data-object-link] > a {
+  color: inherit;
+  text-decoration: none;
+}
+
+[data-stream-register] [data-object-link]:has(> a:is(:hover, :focus-visible)) {
+  color: var(--foreground);
+}
+
+/* The copy button is the chip's own end: as tall as the chip, square, its corners the chip's, its glyph the chip's. */
+[data-stream-register] [data-object-link] > button {
+  --button-radius: var(--stream-chip-radius);
+
+  width: var(--stream-chip-height);
+  height: var(--stream-chip-height);
+}
+
+[data-stream-register] [data-object-link] > button > [data-slot='icon'] > svg {
+  width: var(--stream-chip-glyph);
+  height: var(--stream-chip-glyph);
+}
+
+/*
+ * A table in the register (`data-stream-table` around Mastra's `DataList`, as on a schedule's page). Its own rules stay
+ * its own; the register lifts the few values they read. Nothing under 14: the dense cell (13), the column title (12)
+ * and the name cell's label (13) take `body`, 14/20. The corners step onto the 4 px grid: the panel a container's 16,
+ * what sits inside it (the rows' ends, the well) 12, which keeps them concentric with the panel's 4 px inset.
+ */
+[data-stream-register] [data-stream-table] {
+  --text-body-sm: var(--text-body);
+  --text-body-sm--line-height: var(--text-body--line-height);
+  --text-column: var(--text-body);
+  --text-column--line-height: var(--text-body--line-height);
+  --text-label: var(--text-body);
+  --text-label--line-height: var(--text-body--line-height);
+  --radius-xl: var(--stream-fold-radius);
+  --radius-lg: var(--stream-tracker-radius);
+}
+
+/* An empty state in the register (a schedule that is not found, runs that failed to load): its description takes
+   `body`, 14/20, for Mastra's 12 px caption. */
+[data-stream-register] [data-slot='empty-state'] {
+  --text-caption: var(--text-body);
+  --text-caption--line-height: var(--text-body--line-height);
+}
+
+/* Nothing in the stream is under 14: a block's and the dock's text buttons take `body` (14/20) for Mastra's 13 px
+   control label, at the same 28 px height. */
+[data-stream-action] {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
+/* A step row's keyboard ring lies flush inside the fold's hairline. Where the row meets the fold's corner (the first
+   row's top, a closed last row's bottom) the ring takes the corner's inner curve, so it reads as one unbroken line. */
+[data-fold-body] > [data-step-row]:first-child > button {
+  border-start-start-radius: var(--stream-fold-inner-radius);
+  border-start-end-radius: var(--stream-fold-inner-radius);
+}
+
+[data-fold-body] > [data-step-row]:last-child:not([data-open]) > button {
+  border-end-start-radius: var(--stream-fold-inner-radius);
+  border-end-end-radius: var(--stream-fold-inner-radius);
+}
+
+/*
+ * A plate of code: each `Code` section of an opened step and a fenced block in an answer. Code stands on Mastra's
+ * lightest box inside a container (`--nested`) behind the lightest edge the boundary ladder has (`--separator`), no
+ * shadow: plates stack inside the fold's own border (`--border`), next to the tracker's rim (`shadow-raised`, the same
+ * 8 %), and an edge as heavy as theirs reads as a box in a box. It holds in both themes: the edge lies over the
+ * plate's own fill, so it still parts the plate from the fold. Its corner is what sits inside the fold's 16; its text
+ * is the well's inset from the outer edge, the 1 px edge included.
+ */
+[data-stream-register] [data-stream-plate],
+[data-stream-register] .stream-answer [data-slot='code-block'] {
+  border: 1px solid var(--separator);
+  border-radius: var(--stream-well-radius);
+  background: var(--nested);
+}
+
+/* In the light theme the faint ink (`--subtle-foreground`: a section's label, "Show more"; `--placeholder`: the
+   brackets Mastra's syntax paints) stands at 4.38:1 on `--nested` over the page, under AA's 4.5. On a plate it takes
+   the next ink up, the one Mastra gives labels; the dark theme's faint ink clears AA there and stays. */
+html.light [data-stream-register] :is([data-stream-plate], .stream-answer [data-slot='code-block']) {
+  --subtle-foreground: var(--muted-foreground);
+  --placeholder: var(--muted-foreground);
+}
+
+[data-stream-register] [data-stream-plate] {
+  padding: calc(var(--stream-well-inset-block) - 1px) calc(var(--stream-well-inset-inline) - 1px);
+}
+
+/* An answer's fenced block: Mastra's `CodeBlock` as is, its code at the stream's code size (14/20, `body`; Mastra's
+   block takes 13) and at the plate's inset. */
+[data-stream-register] .stream-answer [data-slot='code-block'] pre {
+  padding: calc(var(--stream-well-inset-block) - 1px) calc(var(--stream-well-inset-inline) - 1px);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
+/* An opened step's section: 8 lines, or, after "Show more", up to 320 with its own scroll. `lh` is the section's own
+   line, so code and text both clip at 8 of their lines. */
+[data-stream-well-body='clipped'] {
+  max-height: calc(var(--stream-well-clip-lines) * 1lh);
+  overflow: hidden;
+}
+
+[data-stream-well-body='expanded'] {
+  max-height: var(--stream-well-max);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/*
+ * The input zone: one 48 band over the composer, the ramp's 8 and the dock's 40 slot. The air above the composer is
+ * the zone's own padding, not a margin, and its veil turns opaque within the first 8 px: text that scrolls into the
+ * band is under the veil, so the dock never stands on reading text.
+ */
+[data-stream-register] [data-stream-scroll-band] {
+  margin-top: 0;
+  padding-top: var(--stream-scroll-ramp);
+}
+
+[data-stream-register] [data-stream-scroll-band]::before {
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / var(--chat-veil)) var(--stream-scroll-ramp));
+}
+
+/*
+ * The composer's corner. Mastra rounds it at half a one-line composer (26, a capsule); here the composer is the
+ * textarea variant, never a capsule, so its corner takes the stream's grid. Set where the composer declares the
+ * radius, so the box, its rings, its header and the dock line all read the one value.
+ */
+[data-stream-register] :is([data-slot='composer'], .composer-ring, .composer-box) {
+  --composer-radius: var(--stream-composer-radius);
+}
+
+/*
+ * The composer's text is the raised block's text (its role and inset come from the block). Placeholder and typed text
+ * sit in one place and one size and differ only in ink: the typed text is the main ink, the placeholder the muted one.
+ */
+[data-stream-register] [data-slot='composer-input'] {
+  color: var(--foreground);
+}
+
+[data-stream-register] [data-slot='composer-input']::placeholder {
+  color: var(--muted-foreground);
+}
+
+/*
+ * An object's control (`data-stream-controls`: pause / resume, on the dock, in a tracker and on a schedule's page)
+ * takes the message block's action metric: an 18 px glyph in a 30 px icon button, in the resting icon ink.
+ */
+[data-stream-register] [data-stream-controls] {
+  --control-icon-rest: var(--stream-action-ink);
+}
+
+/*
+ * The Act line (`act-line.tsx`) in its two places: the dock, on a row of 40, and a tracker's header, on a row of 24
+ * that keeps the header's gap to a second one.
+ */
+[data-stream-register] [data-dock] {
+  --stream-line-row: var(--stream-dock-height);
+  --stream-line-row-gap: 0px;
+}
+
+[data-stream-register] [data-act-block] {
+  --stream-line-row: var(--stream-act-line-row);
+  --stream-line-row-gap: var(--stream-act-title-gap);
+}
+
+/* The dock's two lines are one surface: a quiet hairline parts them, drawn inside the lower one, so neither moves. */
+[data-stream-register] [data-dock-line] + [data-dock-line] {
+  box-shadow: inset 0 1px 0 var(--separator);
+}
+
+/* The actions keep the line's row, whatever their height: a tracker's 30 px buttons stand out past its 24. */
+[data-stream-register] [data-act-line] > [data-act-actions] {
+  height: var(--stream-line-row);
+}
+
+/*
+ * A line in a narrow place, under 480 (a container query cannot read a custom property, so the
+ * width is written in the query), the place being the container: the composer, which the dock spans, or the tracker.
+ * What it keeps there is `data-line-narrow` (`NarrowLine`). What it does not show stays in its text for
+ * assistive technology.
+ */
+[data-stream-register] :is([data-slot='composer'], [data-act-block]) {
+  container: stream-line / inline-size;
+}
+
+@container stream-line (width < 30rem) {
+  [data-stream-register] [data-act-line][data-line-narrow] > [data-line-words] {
+    position: relative; /* what is hidden stays in the line's own box */
+  }
+
+  [data-stream-register]
+    [data-act-line]:is([data-line-narrow='state'], [data-line-narrow='facts'])
+    [data-line-sentence],
+  [data-stream-register]
+    [data-act-line][data-line-narrow='object']
+    :is([data-state-word], [data-line-dot], [data-count='words']) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The short facts, on one row: one that does not fit wraps under it, out of view, and `useWholeFacts` leaves it out. */
+  [data-stream-register] [data-act-line][data-line-narrow='facts'] [data-line-short] {
+    display: flex;
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
+  }
+
+  /* The object stands in the state word's place: its distance from the mark, its ink. It is whole here, so a rounded
+     pixel never draws an ellipsis. The actions stand a button's gap off it: every pixel goes to the name. */
+  [data-stream-register] [data-act-line][data-line-narrow='object'] {
+    gap: var(--stream-act-button-gap);
+  }
+
+  [data-stream-register] [data-act-line][data-line-narrow='object'] > [data-line-words] {
+    gap: var(--stream-act-icon-gap);
+  }
+
+  [data-stream-register] [data-act-line][data-line-narrow='object'] [data-line-sentence] {
+    color: var(--foreground);
+    text-overflow: clip;
+  }
+
+  [data-stream-register] [data-act-line][data-line-narrow='object'] [data-count='short'] {
+    display: inline;
+  }
+
+  /* Two rows: the line, then its count and the actions, right-aligned, so the keyboard order stays the reading order. */
+  [data-stream-register] [data-act-line][data-line-narrow='rows'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(var(--stream-line-row), auto);
+    row-gap: var(--stream-line-row-gap);
+  }
+
+  [data-stream-register] [data-act-line][data-line-narrow='rows'] > [data-line-words] {
+    grid-column: 1 / -1;
+  }
+
+  [data-stream-register] [data-act-line][data-line-narrow='rows'] > :is([data-line-count], [data-act-actions]) {
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  [data-stream-register] [data-act-line][data-line-narrow='rows'] > [data-act-actions] {
+    grid-column: 2;
+  }
+
+  /* An object too long for the first row too runs on under it: a decision never stands on a cut name. The words are
+     one text, set in the row's middle while they take one line. */
+  [data-stream-register] [data-act-line][data-line-narrow='rows'] > [data-line-words]:has(> [data-line-sentence]) {
+    display: block;
+    padding-block: calc((var(--stream-line-row) - var(--text-body--line-height)) / 2);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  [data-stream-register] [data-line-narrow='rows'] > [data-line-words] > [data-state] {
+    display: inline-flex;
+    margin-inline-end: var(--spacing);
+    vertical-align: top;
+  }
+
+  [data-stream-register] [data-line-narrow='rows'] > [data-line-words] > [data-line-sentence] {
+    display: inline;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/*
+ * The scroll-to-end button (Mastra's, its look and behaviour its own) is not part of the dock's line: it stands over
+ * the dock's slot, centred on the column, an attach step (8) above what the input zone shows first: the line, or with
+ * no line the composer. An overlay: it moves nothing, keeps clear of the dock and the composer, and may stand over the
+ * transcript's last lines until pressed. With a taller line the slot is taller, and the button rises with it.
+ */
+[data-stream-register] [data-dock-scroll] {
+  bottom: calc(100% + var(--stream-gap-attach));
+}
+
+[data-stream-register] [data-dock-scroll]:not([data-line]) {
+  bottom: var(--stream-gap-attach);
+}
+
+/* The dock's content starts where the composer's text does and its actions end where the composer's trailing button
+   does (the filled Send box, on the text's edge); the dock's 1 px border is taken off both. The dock sits inside the
+   composer, the raised block, whose inset it reads. */
+[data-stream-register] [data-dock] {
+  --stream-dock-pad-start: calc(var(--stream-block-inset, var(--stream-block-inset-raised)) - 1px);
+  --stream-dock-pad-end: calc(
+    var(--stream-block-inset, var(--stream-block-inset-raised)) - var(--stream-trail-overhang, 0px) - 1px
+  );
+}
+
+/* Nothing in the input zone is under 14 either: the composer's model name takes `body` for its 13 px control label. */
+[data-stream-register] [data-slot='composer'] [data-composer-line-hidden] {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}

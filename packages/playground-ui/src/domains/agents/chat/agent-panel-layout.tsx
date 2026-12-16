@@ -19,7 +19,16 @@ export interface AgentPanelLayoutProps {
   browserOverlay?: ReactNode;
   isMemoryTimelineOpen?: boolean;
   registerThreadsPanel?: (handle: CollapsiblePanelHandle | null, hasSavedLayout: boolean) => void;
+  /**
+   * The left panel starts closed while this browser has no layout saved for the agent; a saved layout (the person's
+   * own open or close) wins. `expand()` still opens it at its default width.
+   */
+  leftCollapsedByDefault?: boolean;
 }
+
+// Panel sizes in percent, keyed by panel id: what the group shows when no layout is saved and the left panel starts
+// closed.
+const LEFT_COLLAPSED_LAYOUT = { 'left-slot': 0, 'main-slot': 100 };
 
 export function AgentPanelLayout({
   agentId,
@@ -31,6 +40,7 @@ export function AgentPanelLayout({
   browserOverlay,
   isMemoryTimelineOpen = false,
   registerThreadsPanel,
+  leftCollapsedByDefault = false,
 }: AgentPanelLayoutProps) {
   const isMobile = useIsMobile();
   const leftPanelRef = useRef<PanelImperativeHandle | null>(null);
@@ -40,6 +50,8 @@ export function AgentPanelLayout({
     id: `agent-layout-v6-${agentId}`,
     storage: typeof localStorage === 'undefined' ? { getItem: () => null, setItem: () => {} } : localStorage,
   });
+  // The fallback is the group's first layout, so the closed panel is closed on first paint, not folded after it.
+  const startsCollapsed = leftCollapsedByDefault && Boolean(leftSlot) && !defaultLayout;
 
   useEffect(() => {
     const leftPanel = leftPanelRef.current;
@@ -76,12 +88,18 @@ export function AgentPanelLayout({
 
   return (
     <div className="relative size-full overflow-hidden">
-      <PanelGroup className="size-full min-h-0 min-w-0" defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
+      <PanelGroup
+        className="size-full min-h-0 min-w-0"
+        defaultLayout={startsCollapsed ? LEFT_COLLAPSED_LAYOUT : defaultLayout}
+        onLayoutChange={onLayoutChange}
+      >
         {leftSlot && (
           <CollapsiblePanel
             id="left-slot"
             direction="left"
-            ref={handle => registerThreadsPanel?.(handle, Boolean(defaultLayout))}
+            // A panel that starts closed by default counts as settled, like a saved layout: nothing folds or
+            // reopens it on the person's behalf.
+            ref={handle => registerThreadsPanel?.(handle, Boolean(defaultLayout) || startsCollapsed)}
             panelRef={leftPanelRef}
             collapsible
             collapsedSize={0}

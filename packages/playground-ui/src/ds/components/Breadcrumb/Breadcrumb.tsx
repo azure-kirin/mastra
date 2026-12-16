@@ -3,10 +3,12 @@ import React from 'react';
 import { Icon } from '../../icons/Icon';
 import { SlashIcon } from '../../icons/SlashIcon';
 import { Skeleton } from '@/ds/components/Skeleton';
-import { controlSizeClasses } from '@/ds/primitives/control-size';
+import { controlHeight, controlSizeClasses } from '@/ds/primitives/control-size';
 import { PopupAnchorProvider } from '@/ds/primitives/popup-anchor';
+import { textStyle } from '@/ds/primitives/text';
 import { controlStateColorTransition } from '@/ds/primitives/transitions';
 import { quietTextHover, quietTextHoverInGroup } from '@/ds/primitives/typography';
+import type { TextRole } from '@/ds/tokens';
 import { cn } from '@/lib/utils';
 
 export interface BreadcrumbProps {
@@ -63,6 +65,11 @@ export interface CrumbProps {
    * When the crumb doesn't navigate (current crumb, or no `to`), its hit area covers the whole crumb.
    */
   switcher?: React.ReactNode;
+  /**
+   * The label's text role in place of a control's `label` (13/20, medium), for a page whose header follows a type
+   * rule of its own: `subheading` is the same weight at 14/20. The crumb keeps its height.
+   */
+  textVariant?: Extract<TextRole, 'subheading'>;
   /** For a crumb that navigates in place (`as="button"`) rather than through a route. */
   onClick?: React.MouseEventHandler;
   'data-testid'?: string;
@@ -80,6 +87,7 @@ export const Crumb = ({
   switcher,
   icon,
   isLoading,
+  textVariant,
   children,
   ...props
 }: CrumbProps) => {
@@ -104,7 +112,7 @@ export const Crumb = ({
             // Same box as `buttonVariants({ variant: 'ghost', size: 'sm' })` so a label and an
             // icon-sm control sitting next to it share height, radius, padding and colors.
             'inline-flex min-w-0 items-center gap-2 overflow-hidden rounded-full px-[.9em]',
-            controlSizeClasses.sm,
+            textVariant ? cn(controlHeight.sm, textStyle({ variant: textVariant })) : controlSizeClasses.sm,
             controlStateColorTransition,
             // Long labels truncate: the current crumb gets more room than nav crumbs.
             isCurrent

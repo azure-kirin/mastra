@@ -1,5 +1,6 @@
 import { ProviderLogo } from '@/domains/llm';
 import { Button } from '@/ds/components/Button';
+import type { IconButtonSize } from '@/ds/components/Button';
 import { MessageCopyButton, MessageMetadata } from '@/ds/components/Message';
 import { IconStopCircle } from '@/ds/icons/central/IconStopCircle';
 import { IconVoiceSimple } from '@/ds/icons/central/IconVoiceSimple';
@@ -10,12 +11,15 @@ export function AssistantMessageActions({
   isSpeaking,
   onReadAloud,
   onStopSpeaking,
+  size = 'icon-sm',
 }: {
   text: string;
   modelMetadata?: { modelId: string; modelProvider: string };
   isSpeaking?: boolean;
   onReadAloud?: (text: string) => void;
   onStopSpeaking?: () => void;
+  /** The icon buttons' rung. */
+  size?: IconButtonSize;
 }) {
   return (
     <>
@@ -29,13 +33,13 @@ export function AssistantMessageActions({
       )}
       {(onReadAloud || onStopSpeaking) &&
         (isSpeaking ? (
-          <Button variant="ghost" size="icon-sm" tooltip="Stop" aria-label="Stop" onClick={() => onStopSpeaking?.()}>
+          <Button variant="ghost" size={size} tooltip="Stop" aria-label="Stop" onClick={() => onStopSpeaking?.()}>
             <IconStopCircle />
           </Button>
         ) : (
           <Button
             variant="ghost"
-            size="icon-sm"
+            size={size}
             tooltip="Read aloud"
             aria-label="Read aloud"
             onClick={() => onReadAloud?.(text)}
@@ -43,7 +47,7 @@ export function AssistantMessageActions({
             <IconVoiceSimple />
           </Button>
         ))}
-      <MessageCopyButton text={text} />
+      <MessageCopyButton text={text} size={size} />
     </>
   );
 }

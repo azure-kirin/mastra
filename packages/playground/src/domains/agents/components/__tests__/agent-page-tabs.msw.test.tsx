@@ -249,3 +249,36 @@ describe('AgentLayout tool tabs', () => {
     expect(screen.getByRole('button', { name: 'Traces' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
+
+describe('AgentLayout header type', () => {
+  const STORAGE_KEY = 'mastra-studio:stream-principle';
+  afterEach(() => window.localStorage.removeItem(STORAGE_KEY));
+
+  const headerRoles = async (initialEntry: string) => {
+    server.use(...commonHandlers(enabledPackages));
+    renderLayout(initialEntry);
+    const tab = await screen.findByRole('link', { name: 'Traces' });
+    const crumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Agents' });
+    return { crumb: crumb.className, tab: tab.lastElementChild?.className ?? '' };
+  };
+
+  describe('when the stream principle is on', () => {
+    it('sets the crumbs and the tabs at 14/20 on every tab', async () => {
+      for (const entry of ['/agents/agent-1/threads/thread-1', '/agents/agent-1/traces']) {
+        const { crumb, tab } = await headerRoles(entry);
+        expect(crumb).toContain('text-subheading');
+        expect(tab).toContain('text-body');
+        cleanup();
+      }
+    });
+  });
+
+  describe('when the stream principle is off', () => {
+    it('keeps the control label on the crumbs and the caption on the tabs', async () => {
+      window.localStorage.setItem(STORAGE_KEY, 'today');
+      const { crumb, tab } = await headerRoles('/agents/agent-1/threads/thread-1');
+      expect(crumb).toContain('text-label');
+      expect(tab).toContain('text-caption');
+    });
+  });
+});

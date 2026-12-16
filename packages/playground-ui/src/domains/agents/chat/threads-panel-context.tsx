@@ -21,6 +21,8 @@ export const ThreadsPanelProvider = ({ children }: { children: ReactNode }) => {
       panel.current = handle;
       // A layout saved before this page load means the user already chose a width (or a
       // previous auto-collapse was persisted): restore it instead of folding the panel again.
+      // A panel that starts closed by default is settled the same way, so a first message
+      // never opens it on the person's behalf.
       if (isFirstRegistration && hasSavedLayout) {
         autoCollapse.current = 'done';
         return;

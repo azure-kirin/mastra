@@ -2,7 +2,10 @@ import { createContext, useContext } from 'react';
 import type { CollapsiblePanelHandle } from '@/lib/resize/collapsible-panel';
 
 export interface ThreadsPanelContextValue {
-  /** Callback ref for the `CollapsiblePanel` that hosts the threads list. */
+  /**
+   * Callback ref for the `CollapsiblePanel` that hosts the threads list. `hasSavedLayout` is true when the panel's
+   * state is already decided: a layout saved in this browser, or a panel that starts closed by default.
+   */
   registerPanel: (handle: CollapsiblePanelHandle | null, hasSavedLayout?: boolean) => void;
   collapse: () => void;
   toggle: () => void;

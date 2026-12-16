@@ -18,6 +18,7 @@ import { useMcpAppTools } from '@mastra/react/hooks/mcps';
 import { useBranchThread, useThreadBranches } from '@mastra/react/hooks/memory';
 import { useReadAloud } from '@mastra/react/hooks/voice';
 import { toast } from 'sonner';
+import { useStreamPrincipleFeature, useStreamPrincipleSwitch } from './stream-principle';
 import { BrowserThumbnail, useBrowserSession } from '@/domains/agents';
 import { AgentChannelsCard } from '@/domains/agents/components/agent-channels/agent-channels-card';
 import { ComposerModelSettings } from '@/domains/agents/components/composer-model-settings';
@@ -68,6 +69,8 @@ function StudioThreadFeatures({
     onError: error => toast.error(error instanceof Error ? error.message : 'Voice generation failed.'),
   });
   const { isRunning } = useChatRunning();
+  const principleOn = useStreamPrincipleSwitch();
+  const streamPrinciple = useStreamPrincipleFeature({ threadId: props.threadId, messages, enabled: principleOn });
   const voiceCall = useVoiceCall({
     agentId: props.agentId,
     threadId: props.threadId,
@@ -129,6 +132,7 @@ function StudioThreadFeatures({
         mcpAppTools,
         readAloud,
         browser: { hasSession: browser.hasSession, viewMode: browser.viewMode },
+        streamPrinciple,
         slots: {
           LoadingSkeleton: ChatMessagesLoadingSkeleton,
           channelsCard: agentId => <AgentChannelsCard agentId={agentId} />,

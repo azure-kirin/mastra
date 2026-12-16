@@ -94,13 +94,36 @@ describe('new thread landing', () => {
       useHandlers([], { agentGate: agentGate.promise });
       renderPage();
 
-      expect(await screen.findByTestId('agent-landing-skeleton')).not.toBeNull();
+      const skeleton = await screen.findByTestId('agent-landing-skeleton');
       expect(screen.queryByTestId('agent-thread-skeleton')).toBeNull();
+      // By the stream principle (Studio's default) the resolved heading has no avatar, so neither has its skeleton:
+      // the heading's row, first in the landing column, holds only the heading's bar.
+      const headingRow = skeleton.firstElementChild?.firstElementChild;
+      expect(headingRow?.querySelectorAll('[data-shape]')).toHaveLength(1);
+      expect(headingRow?.querySelector('[data-shape=circle]')).toBeNull();
 
       agentGate.release();
 
       expect(await screen.findByTestId('thread-welcome')).not.toBeNull();
       expect(screen.queryByTestId('agent-landing-skeleton')).toBeNull();
+    });
+  });
+
+  describe('when visiting /new with the stream principle off while the agent is still loading', () => {
+    afterEach(() => window.localStorage.removeItem('mastra-studio:stream-principle'));
+
+    it('keeps the avatar circle above the heading in the landing skeleton', async () => {
+      window.localStorage.setItem('mastra-studio:stream-principle', 'today');
+      const agentGate = createGate();
+      useHandlers([], { agentGate: agentGate.promise });
+      renderPage();
+
+      const skeleton = await screen.findByTestId('agent-landing-skeleton');
+      const headingGroup = skeleton.firstElementChild?.firstElementChild;
+      expect(headingGroup?.firstElementChild?.getAttribute('data-shape')).toBe('circle');
+
+      agentGate.release();
+      expect(await screen.findByTestId('thread-welcome')).not.toBeNull();
     });
   });
 

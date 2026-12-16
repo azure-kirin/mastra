@@ -23,6 +23,7 @@ import { useIsCmsAvailable } from '@/domains/cms/hooks/use-is-cms-available';
 import { useHasObservability } from '@/domains/configuration/hooks/use-has-observability';
 import { AgentToolDrawerBody } from '@/domains/tools/components/tool-drawer/agent-tool-drawer-body';
 import { ToolDrawer } from '@/domains/tools/components/tool-drawer/tool-drawer';
+import { useStreamPrincipleSwitch } from '@/lib/ai-ui/stream-principle';
 import { RouteSidePanel, useRouteSidePanel } from '@/lib/route-side-panel';
 import { withStudioBasePath } from '@/lib/studio-base-path';
 
@@ -62,6 +63,8 @@ export const AgentLayout = ({ children }: { children: ReactNode }) => {
   const { canCreateAgent } = useCanCreateAgent();
   const { paths } = useLinkComponent();
   const sidePanel = useRouteSidePanel();
+  // The page header follows the stream principle on every tab, so it keeps one size as the tabs change.
+  const principleOn = useStreamPrincipleSwitch();
 
   const isExperimentalFeatures = coreFeatures.has('datasets');
   const showPlayground = isCmsAvailable && isExperimentalFeatures;
@@ -112,6 +115,7 @@ export const AgentLayout = ({ children }: { children: ReactNode }) => {
           agent={{ id: agentId!, name: agent?.name || agentId! }}
           overviewHref="/agents"
           switcher={<AgentSwitcher />}
+          principle={principleOn}
           actions={{
             editHref: canCreateAgent && agent?.source === 'stored' ? editPath : undefined,
             onShare: handleShareLink,
