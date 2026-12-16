@@ -212,6 +212,21 @@ describe('the dock’s two lines', () => {
     const held = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled;
     expect([held('Approve'), held('Decline'), held('Pause')]).toEqual([true, true, false]);
   });
+
+  it.each([
+    ['one schedule', ['running'], 'Pause', 'Pause'],
+    ['several', ['running', 'running'], 'Pause all: 2 schedules', 'Pause all'],
+  ] satisfies Array<[string, ScheduleState[], string, string]>)(
+    'opens the control’s tooltip away from the request’s buttons and lets clicks through it: %s',
+    async (_name, states, name, label) => {
+      render(dockOf({ schedules: thread(...states), messages: asking('notes.md') }));
+      act(() => screen.getByRole('button', { name }).focus());
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip.textContent).toBe(label);
+      expect(tooltip.getAttribute('data-side')).toBe('bottom');
+      expect(tooltip.parentElement?.style.pointerEvents).toBe('none');
+    },
+  );
 });
 
 describe('several requests', () => {

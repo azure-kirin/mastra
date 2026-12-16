@@ -5,6 +5,8 @@ import { usePendingClick } from './use-pending-click';
 import { Button } from '@/ds/components/Button/Button';
 import type { IconButtonSize } from '@/ds/components/Button/Button';
 import { statusDotClass } from '@/ds/components/StatusIndicators/status-dot-styles';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ds/components/Tooltip/tooltip';
+import type { TooltipContentProps } from '@/ds/components/Tooltip/tooltip';
 import { Txt } from '@/ds/components/Txt/Txt';
 import { IconArrowUpRight } from '@/ds/icons/central/IconArrowUpRight';
 import { IconCheckmark2Medium } from '@/ds/icons/central/IconCheckmark2Medium';
@@ -105,31 +107,38 @@ export function ActButton({
 /**
  * One of an object's controls (pause, resume): an icon button on the message block's action metric, its label in the
  * tooltip and, unless `name` says more, as the accessible name. Held disabled while the promise its callback returns is pending.
+ *
+ * The tooltip is a label with nothing in it to reach, so it takes no pointer (`disableHoverablePopup`, which `Button`'s
+ * own `tooltip` does not offer): it closes as the pointer leaves the button, and a click where it stands goes to what
+ * is under it.
  */
 export function ActIconButton({
   onClick,
   label,
   name = label,
+  tooltipSide,
   children,
 }: {
   onClick: () => unknown;
   label: string;
   /** A fuller accessible name; it starts with the label, which is what a voice user sees and says. */
   name?: string;
+  /** The side its tooltip opens on: away from the controls beside it. The DS default is the top. */
+  tooltipSide?: TooltipContentProps['side'];
   children: ReactNode;
 }) {
   const { waiting, run } = usePendingClick(onClick);
   return (
-    <Button
-      variant="ghost"
-      size={MESSAGE_ACTION_SIZE}
-      onClick={run}
-      disabled={waiting}
-      tooltip={label}
-      aria-label={name}
-    >
-      {children}
-    </Button>
+    <Tooltip disableHoverablePopup>
+      <TooltipTrigger
+        render={
+          <Button variant="ghost" size={MESSAGE_ACTION_SIZE} onClick={run} disabled={waiting} aria-label={name}>
+            {children}
+          </Button>
+        }
+      />
+      <TooltipContent side={tooltipSide}>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 

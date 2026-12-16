@@ -282,21 +282,24 @@ const IconPauseInset = createCentralIcon(
 
 /**
  * Pause or resume, one schedule or all of the dock's: one slot, the last in its row, so it keeps its x whatever labelled
- * action stands before it. `label` and `name` as on `ActIconButton`.
+ * action stands before it. `label` and `name` as on `ActIconButton`. On the dock its tooltip opens down,
+ * over the composer's text: above it are the request's Decline and Approve.
  */
 export function PauseControl({
   action,
   onClick,
+  place,
   label = SCHEDULE_ACTION_WORDS[action],
   name,
 }: {
   action: ScheduleControl;
+  place: SchedulePlace;
   onClick: () => unknown;
   label?: string;
   name?: string;
 }) {
   return (
-    <ActIconButton onClick={onClick} label={label} name={name}>
+    <ActIconButton onClick={onClick} label={label} name={name} tooltipSide={place === 'dock' ? 'bottom' : undefined}>
       {action === 'pause' ? <IconPauseInset /> : <IconPlay />}
     </ActIconButton>
   );
@@ -305,11 +308,12 @@ export function PauseControl({
 /** A schedule's one icon control, its glyph following the server's status. None where the host passes no handler for it. */
 export function SchedulePauseButton({
   set,
+  place,
   onPause,
   onResume,
-}: { set: ScheduleActionSet } & Pick<ScheduleHandlers, 'onPause' | 'onResume'>) {
+}: { set: ScheduleActionSet; place: SchedulePlace } & Pick<ScheduleHandlers, 'onPause' | 'onResume'>) {
   const onClick = set.control === 'pause' ? onPause : onResume;
-  return set.control && onClick ? <PauseControl action={set.control} onClick={onClick} /> : null;
+  return set.control && onClick ? <PauseControl action={set.control} place={place} onClick={onClick} /> : null;
 }
 
 /** Whether `SchedulePauseButton` draws anything for this set and these handlers. */
@@ -360,7 +364,7 @@ export function ScheduleActs({
       main={set.run && handlers.onRun && <ScheduleRunButton set={set} onRun={handlers.onRun} />}
       objects={
         hasControl(set, handlers) && (
-          <SchedulePauseButton set={set} onPause={handlers.onPause} onResume={handlers.onResume} />
+          <SchedulePauseButton set={set} place={place} onPause={handlers.onPause} onResume={handlers.onResume} />
         )
       }
     />

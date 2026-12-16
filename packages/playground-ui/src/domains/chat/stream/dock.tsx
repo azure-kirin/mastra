@@ -97,6 +97,7 @@ function SchedulesLine({
             objects={
               <PauseControl
                 action={control.action}
+                place="dock"
                 onClick={control.onClick}
                 label={all}
                 name={`${all}: ${control.count} ${control.count === 1 ? 'schedule' : 'schedules'}`}
