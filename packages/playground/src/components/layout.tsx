@@ -25,6 +25,7 @@ import { useExperimentalUIEnabled } from '@/domains/experimental-ui/use-experime
 import { ModelSetupGuide } from '@/domains/llm/components/model-setup-guide';
 import { StudioGatewayCredits } from '@/domains/llm/components/studio-gateway-credits';
 import { SidebarShortcuts } from '@/domains/navigation/components/sidebar-shortcuts';
+import { useStreamPrincipleSwitch } from '@/lib/ai-ui/stream-principle';
 import { NavigationCommand, useNavigationCommand } from '@/lib/command';
 import { RouteSidePanelProvider, RouteSidePanelSlot, useRouteSidePanel } from '@/lib/route-side-panel';
 import { cn } from '@/lib/utils';
@@ -157,6 +158,8 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
 export const Layout = ({ children }: { children: React.ReactNode }) => {
   const { experimentalUIEnabled } = useExperimentalUIEnabled();
   const { Link } = useLinkComponent();
+  // By the stream principle the navigation starts collapsed until the person opens it; their saved choice wins.
+  const principleOn = useStreamPrincipleSwitch();
 
   return (
     <div className="h-screen bg-sidebar">
@@ -166,7 +169,7 @@ export const Layout = ({ children }: { children: React.ReactNode }) => {
           {/* Opened from any model picker's notice, so it outlives the picker. */}
           <ModelSetupGuide />
           <ExperimentalUIProvider experiments={experimentalUIEnabled ? UI_EXPERIMENTS : []}>
-            <Sidebar.Provider LinkComponent={Link}>
+            <Sidebar.Provider LinkComponent={Link} defaultState={principleOn ? 'collapsed' : 'default'}>
               <SidebarShortcuts />
               <RouteSidePanelProvider>
                 <LayoutContent>{children}</LayoutContent>

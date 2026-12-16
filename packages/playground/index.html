@@ -98,7 +98,14 @@
           }
         });
 
-        connectSSE();
+        // Demo mode (src/demo) answers everything from recordings: nothing may reach the server, this stream included.
+        // Same rule as src/demo/boot.ts: `?demo=<scenario>` turns it on for the tab, `?demo=off` turns it off.
+        const demoParam = new URLSearchParams(window.location.search).get('demo');
+        let demoOn = false;
+        try {
+          demoOn = demoParam ? demoParam !== 'off' : Boolean(window.sessionStorage.getItem('mastra-studio:demo'));
+        } catch {}
+        if (!demoOn) connectSSE();
       })();
     </script>
   </head>

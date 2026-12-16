@@ -36,6 +36,12 @@ export interface AgentThreadPageProps {
   layoutBehavior?: AgentThreadLayoutBehavior;
   sidebarExtensions?: AgentThreadSidebarExtensions;
   renderSidebar?: (threadList: ReactNode) => ReactNode;
+  /**
+   * By the stream principle: the landing skeleton takes the principle's landing, and the threads panel starts closed
+   * until the person opens it (their saved layout wins). Both show before the chat's features exist, so the host
+   * passes its own switch here.
+   */
+  principle?: boolean;
 }
 
 export function AgentThreadPage({
@@ -48,6 +54,7 @@ export function AgentThreadPage({
   layoutBehavior,
   sidebarExtensions,
   renderSidebar,
+  principle = false,
 }: AgentThreadPageProps) {
   const threadsPanel = useThreadsPanel();
   const { actualThreadId, isNewThread, hasMemory, isMemoryLoading, threads, isThreadsLoading } = state;
@@ -81,7 +88,7 @@ export function AgentThreadPage({
   );
   const body = isLoading ? (
     isNewThread ? (
-      <AgentLandingLoadingSkeleton />
+      <AgentLandingLoadingSkeleton principle={principle} />
     ) : (
       <div className="relative grid h-full overflow-y-auto pt-4" data-testid="agent-thread-skeleton" aria-busy="true">
         <AgentChatLoadingSkeleton />
@@ -108,6 +115,7 @@ export function AgentThreadPage({
     >
       <AgentPanelLayout
         registerThreadsPanel={threadsPanel?.registerPanel}
+        leftCollapsedByDefault={principle}
         {...layoutBehavior}
         agentId={agentId}
         leftSlot={sidebar}

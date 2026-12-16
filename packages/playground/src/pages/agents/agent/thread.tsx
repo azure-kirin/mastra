@@ -33,6 +33,7 @@ import { StudioSessionExpired } from '@/domains/auth/components/studio-session-e
 import { usePermissions } from '@/domains/auth/hooks/use-permissions';
 import { AgentRunActions } from '@/domains/run-options/components/agent-run-actions';
 import { StudioRuntimeFeatures } from '@/lib/ai-ui/chat/chat-provider';
+import { useStreamPrincipleSwitch } from '@/lib/ai-ui/stream-principle';
 import { StudioComposerFeatures } from '@/lib/ai-ui/thread';
 
 function AgentThread() {
@@ -67,6 +68,8 @@ function AgentThread() {
     expandThreadsPanel: threadsPanel?.expandIfAutoCollapsed,
   });
   const defaultSettings = useMemo(() => buildAgentDefaultSettings(agent), [agent]);
+  // The chat reads the same switch once its features mount; the skeleton and the threads panel need it from here.
+  const principleOn = useStreamPrincipleSwitch();
 
   if (error && is401UnauthorizedError(error)) return <StudioSessionExpired variant="fill" />;
   if (error && is403ForbiddenError(error)) return <PermissionDenied variant="fill" resource="agents" />;
@@ -86,6 +89,7 @@ function AgentThread() {
         state={state}
         canPersistDraft={canPersistDraft}
         isLoading
+        principle={principleOn}
         chat={{}}
         threadListFeatures={{ onHidePanel: threadsPanel?.collapse, onCollapseEmpty: threadsPanel?.collapseOnce }}
         layoutBehavior={{ registerThreadsPanel: threadsPanel?.registerPanel }}
@@ -126,6 +130,7 @@ function AgentThread() {
                     suggestedPrompts={getAgentSuggestedPrompts(agent.metadata)}
                     requestContext={requestContext}
                     messageId={searchParams.get('messageId') ?? undefined}
+                    principle={principleOn}
                   />
                 </ActivatedSkillsProvider>
               </MemoryTimelineProvider>
@@ -148,6 +153,7 @@ function StudioThreadPage({
   suggestedPrompts,
   requestContext,
   messageId,
+  principle,
 }: {
   agentId: string;
   state: ReturnType<typeof useAgentThreadPage>;
@@ -159,6 +165,7 @@ function StudioThreadPage({
   suggestedPrompts?: string[];
   requestContext: Record<string, unknown>;
   messageId?: string;
+  principle: boolean;
 }) {
   const threadsPanel = useThreadsPanel();
   const { isPanelOpen } = useMemoryTimeline();
@@ -170,6 +177,7 @@ function StudioThreadPage({
         agentId={agentId}
         state={state}
         canPersistDraft={canPersistDraft}
+        principle={principle}
         layoutBehavior={{ isMemoryTimelineOpen: isPanelOpen }}
         threadListFeatures={{
           canDeleteThread: canDelete('memory'),

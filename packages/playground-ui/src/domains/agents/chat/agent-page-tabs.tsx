@@ -29,9 +29,23 @@ interface AgentPageTabsProps {
   showObservability?: boolean;
   showPlayground?: boolean;
   extraTabs?: AgentPageExtraTab[];
+  /** The tabs' text role: Mastra's `caption` (12/16), or `body` (14/20) where the page allows nothing under 14. */
+  labelVariant?: 'caption' | 'body';
 }
 
-function AgentTab({ href, active, icon, label }: { href: string; active: boolean; icon: ReactNode; label: string }) {
+function AgentTab({
+  href,
+  active,
+  icon,
+  label,
+  labelVariant,
+}: {
+  href: string;
+  active: boolean;
+  icon: ReactNode;
+  label: string;
+  labelVariant: 'caption' | 'body';
+}) {
   const { Link } = useLinkComponent();
   return (
     <Link
@@ -44,7 +58,7 @@ function AgentTab({ href, active, icon, label }: { href: string; active: boolean
       )}
     >
       <Icon size="xs">{icon}</Icon>
-      <Txt variant="caption">{label}</Txt>
+      <Txt variant={labelVariant}>{label}</Txt>
     </Link>
   );
 }
@@ -59,19 +73,45 @@ export function AgentPageTabs({
   showObservability = false,
   showUnavailableFeatures = true,
   extraTabs = [],
+  labelVariant = 'caption',
 }: AgentPageTabsProps) {
   return (
     <nav aria-label="Agent views" className="flex min-w-0 items-center justify-between gap-2 p-1.5">
       <div className="flex min-w-0 items-center gap-1">
-        <AgentTab href={chatHref} active={activeTab === 'chat'} icon={<IconChatBubble7 />} label="Chat" />
+        <AgentTab
+          href={chatHref}
+          active={activeTab === 'chat'}
+          icon={<IconChatBubble7 />}
+          label="Chat"
+          labelVariant={labelVariant}
+        />
         {showObservability && tracesHref && (
-          <AgentTab href={tracesHref} active={activeTab === 'traces'} icon={<TraceIcon />} label="Traces" />
+          <AgentTab
+            href={tracesHref}
+            active={activeTab === 'traces'}
+            icon={<TraceIcon />}
+            label="Traces"
+            labelVariant={labelVariant}
+          />
         )}
         {showPlayground && versionsHref && (
-          <AgentTab href={versionsHref} active={activeTab === 'versions'} icon={<IconBranch />} label="Editor" />
+          <AgentTab
+            href={versionsHref}
+            active={activeTab === 'versions'}
+            icon={<IconBranch />}
+            label="Editor"
+            labelVariant={labelVariant}
+          />
         )}
         {extraTabs.map(tab => (
-          <AgentTab key={tab.id} href={tab.href} active={activeTab === tab.id} icon={tab.icon} label={tab.label} />
+          <AgentTab
+            key={tab.id}
+            href={tab.href}
+            active={activeTab === tab.id}
+            icon={tab.icon}
+            label={tab.label}
+            labelVariant={labelVariant}
+          />
         ))}
       </div>
       {showUnavailableFeatures && (!showObservability || !showPlayground) && (

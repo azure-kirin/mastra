@@ -18,9 +18,11 @@ import { Link, useParams } from 'react-router';
 import { PageBreadcrumbs } from '@/components/ui/page-breadcrumbs';
 import { StudioSessionExpired } from '@/domains/auth/components/studio-session-expired';
 import { decodeRouteParam, navCrumb } from '@/domains/navigation/crumbs';
+import { ScheduleObjectPage } from '@/domains/schedules/components/schedule-object-page';
 import { ScheduleStatusText } from '@/domains/schedules/components/schedule-status-badge';
 import { ScheduleTriggersList } from '@/domains/schedules/components/schedule-triggers-list';
 import { schedulesCrumb } from '@/domains/workflows/schedules-crumb';
+import { useStreamPrincipleSwitch } from '@/lib/ai-ui/stream-principle';
 
 function MetaItem({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -37,7 +39,16 @@ function MetaItem({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
+/**
+ * A schedule's page. By the stream principle (the chat's switch, `?stream=principle|today`) it is the schedule as an
+ * object, in the chat's words; with `stream=today` it is the page as it ships.
+ */
 export default function SchedulePage() {
+  const principle = useStreamPrincipleSwitch();
+  return principle ? <ScheduleObjectPage /> : <ShippedSchedulePage />;
+}
+
+function ShippedSchedulePage() {
   const { scheduleId } = useParams<{ scheduleId: string }>();
   const crumbs = [
     navCrumb('/workflows'),

@@ -8,6 +8,7 @@ import type { ThreadProps } from './thread';
 import type { AgentSettingsType } from './types';
 import type { ToolSource } from '@/domains/chat/activity/model/activity-words';
 import type { ToolApprovalOptions } from '@/domains/chat/context/tool-call-context';
+import type { StreamPrincipleFeature } from '@/domains/chat/stream/stream-actions';
 import type { ActivityAppearance } from '@/ds/components/ai/activity';
 
 export interface AgentChatDraft {
@@ -114,6 +115,12 @@ export interface AgentChatFeatures {
    * `inline` as text whose line lifts on hover.
    */
   activityAppearance?: ActivityAppearance;
+  /**
+   * Draws the transcript by the stream principle: three voices (Read, Act, Trace) on the stream's reading register,
+   * the schedules and approvals of the thread as Act blocks, and a dock over the composer. The host passes the
+   * thread's schedules and the actions on them; leave it out for the chat as it ships.
+   */
+  streamPrinciple?: StreamPrincipleFeature;
 }
 
 export interface ToolActivityOptions {

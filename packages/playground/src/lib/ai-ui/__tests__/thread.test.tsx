@@ -15,6 +15,7 @@ import { ChatProvider } from '../chat/chat-provider';
 import { Thread } from '../thread';
 import { emptyChannelPlatforms, emptyMcpServers, memoryDisabled, memoryEnabled, v2Agent } from './fixtures/agent';
 import { attachmentMessages } from './fixtures/attachment-messages';
+import { noSchedules } from './fixtures/schedules';
 import { abortedSignalRun, acceptedSignalMessage, signalRunStart } from './fixtures/signal-run';
 import { WorkingMemoryProvider } from '@/domains/agents/context/agent-working-memory-context';
 import { BrowserSessionProvider } from '@/domains/agents/context/browser-session-provider';
@@ -71,6 +72,7 @@ const baseHandlers = () => [
   http.get(`${BASE_URL}/api/memory/observational-memory`, () => HttpResponse.json({ record: null })),
   http.get(`${BASE_URL}/api/agents/providers`, () => HttpResponse.json({ providers: [] })),
   http.get(`${BASE_URL}/api/agents/:agentId/voice/speakers`, () => HttpResponse.json([])),
+  http.get(`${BASE_URL}/api/schedules`, () => HttpResponse.json(noSchedules)),
   http.get(`${BASE_URL}/api/agents/:agentId`, () => HttpResponse.json(v2Agent)),
   http.get(`${BASE_URL}/api/editor/builder/settings`, () =>
     HttpResponse.json({ enabled: false, modelPolicy: { active: false } }),
@@ -115,6 +117,7 @@ interface RenderThreadOptions {
   isHistoryLoading?: boolean;
   isLoadingPrevious?: boolean;
   onLoadPrevious?: () => void | Promise<void>;
+  agentAvatarUrl?: string;
 }
 
 const renderThreadTree = (initialMessages: MastraDBMessage[], options: RenderThreadOptions = {}) => {
@@ -126,6 +129,7 @@ const renderThreadTree = (initialMessages: MastraDBMessage[], options: RenderThr
     isHistoryLoading,
     isLoadingPrevious,
     onLoadPrevious,
+    agentAvatarUrl,
   } = options;
 
   return (
@@ -143,6 +147,7 @@ const renderThreadTree = (initialMessages: MastraDBMessage[], options: RenderThr
           <Thread
             agentId="agent-1"
             agentName="Helper"
+            agentAvatarUrl={agentAvatarUrl}
             threadId={threadId}
             suggestedPrompts={suggestedPrompts}
             hasModelList={hasModelList}
@@ -332,6 +337,62 @@ describe('Thread', () => {
 
   // The MCP app tools cost a request per MCP server: the conversation asks for them only once it
   // draws messages whose tool calls they type, as it did when each message loaded them itself.
+  describe('the welcome heading', () => {
+    // The stream principle is on by default in Studio; `today` in this key switches it off for the next mount.
+    afterEach(() => window.localStorage.removeItem('mastra-studio:stream-principle'));
+
+    describe('when the agent has no picture', () => {
+      it('shows the heading alone, with no avatar', async () => {
+        server.use(...baseHandlers());
+        await act(async () => {
+          renderThread([]);
+        });
+
+        const welcome = screen.getByTestId('thread-welcome');
+        expect(within(welcome).getByRole('heading', { name: /what can helper do for you today\?/i })).toBeTruthy();
+        expect(welcome.querySelector('[data-slot=avatar]')).toBeNull();
+      });
+    });
+
+    describe('when the agent has a picture', () => {
+      it('leads the heading with one decorative avatar on the same row', async () => {
+        server.use(...baseHandlers());
+        await act(async () => {
+          renderThread([], { agentAvatarUrl: '/helper.png' });
+        });
+
+        const welcome = screen.getByTestId('thread-welcome');
+        const avatars = welcome.querySelectorAll('[data-slot=avatar]');
+        expect(avatars).toHaveLength(1);
+        const heading = within(welcome).getByRole('heading', { name: /what can helper do for you today\?/i });
+        const row = heading.parentElement!;
+        expect(row.contains(avatars[0])).toBe(true);
+        expect(row.firstElementChild?.contains(avatars[0])).toBe(true);
+        // The name is in the heading already: the picture adds nothing for a screen reader.
+        expect(avatars[0].getAttribute('aria-hidden')).toBe('true');
+        expect(within(welcome).queryByRole('img', { name: 'Helper' })).toBeNull();
+      });
+    });
+
+    describe('when the stream principle is off', () => {
+      it('keeps the avatar above the heading, with the initial when there is no picture', async () => {
+        window.localStorage.setItem('mastra-studio:stream-principle', 'today');
+        server.use(...baseHandlers());
+        await act(async () => {
+          renderThread([]);
+        });
+
+        const welcome = screen.getByTestId('thread-welcome');
+        const avatar = welcome.querySelector('[data-slot=avatar]');
+        expect(avatar?.getAttribute('data-size')).toBe('lg');
+        expect(avatar?.textContent).toBe('H');
+        const heading = within(welcome).getByRole('heading', { name: /what can helper do for you today\?/i });
+        expect(heading.parentElement?.contains(avatar)).toBe(false);
+        expect(avatar!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      });
+    });
+  });
+
   describe('when it loads the MCP app tools', () => {
     const MCP_APP_TOOLS = '/api/mcp/v0/servers';
     const recordPaths = () => {

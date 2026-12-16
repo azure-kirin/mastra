@@ -1,3 +1,4 @@
+import type { ListSchedulesResponse } from '@mastra/client-js';
 import { TooltipProvider } from '@mastra/playground-ui/components/Tooltip';
 import { LinkComponentProvider } from '@mastra/playground-ui/lib/framework';
 import { MastraReactProvider } from '@mastra/react';
@@ -12,6 +13,23 @@ import { AgentLayout } from '../../agent-layout';
 import { systemPackages } from './fixtures/channels';
 import { agentsResponse, v2Agent } from './fixtures/composer-model-settings';
 import { server } from '@/test/msw-server';
+
+const agentSchedules: ListSchedulesResponse = {
+  schedules: [
+    {
+      id: 'agent_1',
+      agentId: 'agent-1',
+      threadId: 'thread-1',
+      resourceId: 'agent-1',
+      prompt: 'Report the price',
+      cron: '* * * * *',
+      status: 'active',
+      nextFireAt: 1_700_000_060_000,
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+    },
+  ],
+};
 
 vi.mock('@mastra/playground-ui/utils/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -95,6 +113,38 @@ afterEach(() => {
 });
 
 describe('AgentLayout tool tabs', () => {
+  describe('when the agent has schedules', () => {
+    it('adds a Schedules tab with their count, to the agent’s schedules', async () => {
+      server.use(
+        ...commonHandlers(),
+        http.get(`${BASE_URL}/api/schedules`, ({ request }) =>
+          HttpResponse.json(
+            new URL(request.url).searchParams.get('agentId') === 'agent-1' ? agentSchedules : { schedules: [] },
+          ),
+        ),
+      );
+      renderLayout();
+
+      const tab = await screen.findByRole('link', { name: 'Schedules (1)' });
+      expect(tab.getAttribute('href')).toBe('/agents/agent-1/schedules');
+    });
+  });
+
+  describe('when the agent has no schedules', () => {
+    it('shows no Schedules tab', async () => {
+      server.use(
+        ...commonHandlers(),
+        http.get(`${BASE_URL}/api/schedules`, () => HttpResponse.json({ schedules: [] })),
+      );
+      const { queryClient } = renderLayout();
+
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['schedules', { agentId: 'agent-1' }])?.status).toBe('success'),
+      );
+      expect(screen.queryByRole('link', { name: /Schedules/ })).toBeNull();
+    });
+  });
+
   describe('when the editor is unavailable', () => {
     it('replaces the Editor tab with a disabled icon button', async () => {
       server.use(...commonHandlers());
@@ -247,5 +297,38 @@ describe('AgentLayout tool tabs', () => {
     const chatTab = await screen.findByRole('link', { name: 'Chat' });
     expect(chatTab.getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: 'Traces' }).getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('AgentLayout header type', () => {
+  const STORAGE_KEY = 'mastra-studio:stream-principle';
+  afterEach(() => window.localStorage.removeItem(STORAGE_KEY));
+
+  const headerRoles = async (initialEntry: string) => {
+    server.use(...commonHandlers(enabledPackages));
+    renderLayout(initialEntry);
+    const tab = await screen.findByRole('link', { name: 'Traces' });
+    const crumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Agents' });
+    return { crumb: crumb.className, tab: tab.lastElementChild?.className ?? '' };
+  };
+
+  describe('when the stream principle is on', () => {
+    it('sets the crumbs and the tabs at 14/20 on every tab', async () => {
+      for (const entry of ['/agents/agent-1/threads/thread-1', '/agents/agent-1/traces']) {
+        const { crumb, tab } = await headerRoles(entry);
+        expect(crumb).toContain('text-subheading');
+        expect(tab).toContain('text-body');
+        cleanup();
+      }
+    });
+  });
+
+  describe('when the stream principle is off', () => {
+    it('keeps the control label on the crumbs and the caption on the tabs', async () => {
+      window.localStorage.setItem(STORAGE_KEY, 'today');
+      const { crumb, tab } = await headerRoles('/agents/agent-1/threads/thread-1');
+      expect(crumb).toContain('text-label');
+      expect(tab).toContain('text-caption');
+    });
   });
 });

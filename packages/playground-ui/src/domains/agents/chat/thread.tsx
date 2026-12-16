@@ -1,6 +1,6 @@
 import type { MastraDBMessage } from '@mastra/core/agent/message-list';
 import type { MessageFactoryPart } from '@mastra/react/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { AttachFileMenu } from './attachments/attach-file-menu';
 import { ComposerAttachments as ChatComposerAttachments } from './attachments/attachment';
@@ -16,6 +16,12 @@ import { startViewTransition } from './view-transition';
 import { SaveFullConversationAction } from '@/domains/chat';
 import { useChatMessages, useChatRunning, useChatSend } from '@/domains/chat/context/chat-context';
 import { MessageRow } from '@/domains/chat/messages/message-row';
+import { messageBlockProps, messageBlockSlot, streamRegisterProps } from '@/domains/chat/stream/model';
+import { StreamActionsProvider } from '@/domains/chat/stream/stream-actions';
+import { StreamDock } from '@/domains/chat/stream/stream-dock';
+import { splitScheduledTurns } from '@/domains/chat/stream/stream-thread';
+import { StreamTurn } from '@/domains/chat/stream/stream-turn';
+import { useInputZoneScrollPadding } from '@/domains/chat/stream/use-input-zone-scroll-padding';
 import { ActivityAppearanceProvider } from '@/ds/components/ai/activity';
 
 import {
@@ -74,8 +80,12 @@ const hasStreamingPart = (message: MastraDBMessage | undefined) => {
   });
 };
 
-const ThreadRailLayer = ({ turns }: { turns: ThreadRailTurn[] }) => {
-  if (turns.length === 0) return null;
+/**
+ * The rail over the transcript's left gutter, from `minTurns` user turns. By the stream principle that is two: one
+ * mark alone jumps nowhere.
+ */
+export const ThreadRailLayer = ({ turns, minTurns = 1 }: { turns: ThreadRailTurn[]; minTurns?: number }) => {
+  if (turns.length < Math.max(1, minTurns)) return null;
 
   return (
     // Shown once the viewport fits the 48rem column plus a rail-safe gutter on each side.
@@ -144,6 +154,8 @@ const ThreadContent = ({
   const messages = useChatMessages();
   const { isRunning } = useChatRunning();
   const readAloud = features.readAloud;
+  // The stream principle, when the host switches it on: the same thread in three voices (see `domains/chat/stream`).
+  const principle = features.streamPrinciple;
   const browser = features.browser;
   const showThumbnailInChat = Boolean(
     browser?.hasSession && (browser.viewMode === 'collapsed' || browser.viewMode === 'expanded'),
@@ -180,8 +192,13 @@ const ThreadContent = ({
     }
     startViewTransition(() => setLandingShown(false));
   }, [showLanding, landingShown, isRunning]);
+  // Re-attached whenever the transcript mounts (after the landing or the history skeleton).
+  useInputZoneScrollPadding(
+    messagesContainerRef,
+    Boolean(principle) && !landingShown && !(isEmpty && isHistoryLoading),
+  );
 
-  return (
+  const shell = (
     <ComposerAttachmentsProvider
       controlled={
         draft && updateDraft
@@ -198,6 +215,10 @@ const ThreadContent = ({
     >
       <ChatShell
         className="h-full"
+        // The register sits on the shell, so the transcript and the composer under it read the same values; the
+        // column is the register's 720 plus the column's own side room.
+        {...(principle ? streamRegisterProps() : {})}
+        style={principle ? ({ '--chat-column': 'calc(var(--stream-column) + 2rem)' } as CSSProperties) : undefined}
         scroller={{
           autoScroll: true,
           defaultScrollPosition: 'last-anchor',
@@ -208,7 +229,7 @@ const ThreadContent = ({
       >
         <ChatShell.Stage>
           <ChatShell.Viewport style={{ overflowAnchor: 'none' }}>
-            <ThreadRailLayer turns={threadRailTurns} />
+            <ThreadRailLayer turns={threadRailTurns} minTurns={principle ? 2 : 1} />
             <ChatShell.Content className={landingShown ? 'flex-none' : undefined}>
               {isLoadingPrevious && (
                 <ChatShell.Column
@@ -225,8 +246,13 @@ const ThreadContent = ({
                 </ChatShell.Column>
               ) : landingShown ? null : (
                 <ChatShell.Transcript ref={messagesContainerRef} data-testid="thread-message-column" className="flex-1">
-                  <div className="flex flex-1 flex-col gap-4 py-4">
-                    <BracketOverlay containerRef={messagesContainerRef} />
+                  {/* By the principle the input zone's band owns the room under the last line, so the transcript
+                      adds none of its own. */}
+                  <div
+                    className={cn('flex flex-1 flex-col', principle ? 'gap-(--stream-gap-turn) pt-4' : 'gap-4 py-4')}
+                  >
+                    {/* By the principle the memory range outlines nothing: a compression is a step in its turn's fold. */}
+                    {!principle && <BracketOverlay containerRef={messagesContainerRef} />}
                     {features.slots?.transcriptAnnotations ?? <TranscriptAnnotations />}
                     {features.slots?.transcriptStart}
                     {/* Everything already here when the reader arrived is theirs; what lands after fades in. */}
@@ -238,28 +264,49 @@ const ThreadContent = ({
                           const holdsRoom = isLiveTurn && isRunning && group.opensTurn && index > 0;
                           return (
                             <ChatShell.Turn key={group.key} opensTurn={group.opensTurn} holdsRoom={holdsRoom}>
-                              <div className="flex flex-col gap-4">
-                                {group.entries.map(message => (
-                                  <Fragment key={getClientMessageKey(message)}>
-                                    <MessageScrollerItem
-                                      messageId={message.id}
-                                      scrollAnchor={threadRailAnchorIds.has(message.id)}
-                                    >
-                                      <MessageRow
-                                        message={message}
-                                        hasModelList={hasModelList}
-                                        isSpeaking={readAloud?.isSpeaking ?? false}
-                                        onReadAloud={readAloud?.readAloud}
-                                        onStopSpeaking={readAloud?.stop}
-                                        mcpAppTools={mcpAppTools ?? features.mcpAppTools}
-                                        footer={features.slots?.messageFooter?.(message)}
-                                      />
-                                    </MessageScrollerItem>
-                                    {features.slots?.afterMessage?.(message)}
-                                  </Fragment>
-                                ))}
-                                {isLiveTurn && showPending && <PendingIndicator delayed />}
-                              </div>
+                              {principle ? (
+                                <div className="flex min-w-0 flex-col gap-(--stream-gap-turn)">
+                                  {splitScheduledTurns(group.entries).map((turn, turnIndex, turns) => (
+                                    <StreamTurn
+                                      key={turn[0] ? getClientMessageKey(turn[0]) : turnIndex}
+                                      messages={turn}
+                                      anchorIds={threadRailAnchorIds}
+                                      pending={isLiveTurn && showPending && turnIndex === turns.length - 1}
+                                      hasModelList={hasModelList}
+                                      isSpeaking={readAloud?.isSpeaking ?? false}
+                                      onReadAloud={readAloud?.readAloud}
+                                      onStopSpeaking={readAloud?.stop}
+                                      mcpAppTools={mcpAppTools ?? features.mcpAppTools}
+                                      footer={features.slots?.messageFooter}
+                                      afterMessage={features.slots?.afterMessage}
+                                      hideMemory={features.hideMemoryActivity}
+                                    />
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="flex flex-col gap-4">
+                                  {group.entries.map(message => (
+                                    <Fragment key={getClientMessageKey(message)}>
+                                      <MessageScrollerItem
+                                        messageId={message.id}
+                                        scrollAnchor={threadRailAnchorIds.has(message.id)}
+                                      >
+                                        <MessageRow
+                                          message={message}
+                                          hasModelList={hasModelList}
+                                          isSpeaking={readAloud?.isSpeaking ?? false}
+                                          onReadAloud={readAloud?.readAloud}
+                                          onStopSpeaking={readAloud?.stop}
+                                          mcpAppTools={mcpAppTools ?? features.mcpAppTools}
+                                          footer={features.slots?.messageFooter?.(message)}
+                                        />
+                                      </MessageScrollerItem>
+                                      {features.slots?.afterMessage?.(message)}
+                                    </Fragment>
+                                  ))}
+                                  {isLiveTurn && showPending && <PendingIndicator delayed />}
+                                </div>
+                              )}
                             </ChatShell.Turn>
                           );
                         })}
@@ -272,17 +319,23 @@ const ThreadContent = ({
             </ChatShell.Content>
             <ChatShell.Dock
               data-testid={landingShown ? 'thread-landing' : undefined}
+              // By the principle the input zone is one 48 band over the composer: the ramp of its veil and the dock's
+              // slot (see `stream-register.css`); the scroll-to-end button stands over the slot (`StreamDock`).
+              data-stream-scroll-band={principle && !landingShown ? '' : undefined}
               className={landingShown ? landingDockClasses(features.landing) : undefined}
             >
-              {landingShown ? null : <ChatShell.ScrollButton busy={isRunning} />}
+              {landingShown || principle ? null : <ChatShell.ScrollButton busy={isRunning} />}
               <ChatShell.Column composer>
-                <div className={cn('flex flex-col', landingShown ? 'gap-6' : 'gap-2')}>
+                {/* By the principle the composer takes the stream's column (the column's 12 / 16 side room, not the
+                    composer's 4), so its text and the dock line up with the stream. */}
+                <div className={cn('flex flex-col', landingShown ? 'gap-6' : 'gap-2', principle && 'px-2 md:px-3')}>
                   {landingShown ? (
                     <>
                       <ThreadWelcome
                         agentName={agentName}
                         avatarUrl={agentAvatarUrl}
                         nameSlot={features.slots?.welcomeAgentName}
+                        principle={Boolean(principle)}
                       />
                       {agentId ? features.slots?.channelsCard?.(agentId) : null}
                     </>
@@ -302,9 +355,17 @@ const ThreadContent = ({
                       hideModelSwitcher={hideModelSwitcher}
                       runOptionsSlot={runOptionsSlot}
                       refreshThreadList={refreshThreadList}
+                      principle={Boolean(principle)}
+                      // An empty thread has nothing running or waiting: its landing keeps no dock slot.
+                      dock={Boolean(principle) && !landingShown}
                     />
                   </div>
-                  {landingShown ? <SuggestedPromptList prompts={suggestedPrompts ?? EMPTY_SUGGESTED_PROMPTS} /> : null}
+                  {landingShown ? (
+                    <SuggestedPromptList
+                      prompts={suggestedPrompts ?? EMPTY_SUGGESTED_PROMPTS}
+                      principle={Boolean(principle)}
+                    />
+                  ) : null}
                 </div>
               </ChatShell.Column>
             </ChatShell.Dock>
@@ -313,6 +374,8 @@ const ThreadContent = ({
       </ChatShell>
     </ComposerAttachmentsProvider>
   );
+
+  return principle ? <StreamActionsProvider feature={principle}>{shell}</StreamActionsProvider> : shell;
 };
 
 export const Thread = (props: ThreadProps) => (
@@ -327,11 +390,53 @@ const ThreadWelcome = ({
   agentName,
   avatarUrl,
   nameSlot,
+  principle = false,
 }: {
   agentName?: string;
   avatarUrl?: string;
   nameSlot?: ReactNode;
+  /** By the stream principle: the agent's picture, when it has one, leads the heading on its first line. */
+  principle?: boolean;
 }) => {
+  if (principle) {
+    const heading = (
+      <Txt
+        as="h1"
+        variant="display"
+        tone="muted"
+        align={avatarUrl ? 'start' : 'center'}
+        wrap="balance"
+        className={avatarUrl ? 'min-w-0' : 'mx-auto max-w-2xl'}
+      >
+        What can {nameSlot ?? <span className="font-medium text-foreground">{agentName || 'this agent'}</span>} do for
+        you today?
+      </Txt>
+    );
+
+    return (
+      <div data-testid="thread-welcome" className="flex w-full flex-col items-center">
+        {avatarUrl ? (
+          // The picture is a mark before the greeting: one centred row, the avatar in a box one heading line high
+          // so it stays centred on the first line when the heading wraps. The name is already in the heading, so
+          // the picture is decorative: empty alt, and the whole avatar hidden, including the initial it shows only
+          // if the picture fails to load.
+          <div className="starter-heading flex max-w-2xl gap-3">
+            <span className="flex h-(--text-display--line-height) shrink-0 items-center">
+              <Avatar size="sm" aria-hidden>
+                <Avatar.Image src={avatarUrl} alt="" />
+                <Avatar.Fallback>{(agentName || 'Agent').trim()[0]?.toUpperCase()}</Avatar.Fallback>
+              </Avatar>
+            </span>
+            {heading}
+          </div>
+        ) : (
+          // An agent without a picture has no stand-in mark: its name in the heading is enough.
+          <div className="starter-heading">{heading}</div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div data-testid="thread-welcome" className="flex w-full flex-col items-center gap-4">
       <div className="starter-heading">
@@ -354,9 +459,21 @@ interface AgentComposerProps {
   hideModelSwitcher?: boolean;
   runOptionsSlot?: React.ReactNode;
   refreshThreadList?: () => Promise<void> | void;
+  /** By the stream principle: the composer's text on the `read` role. */
+  principle?: boolean;
+  /** By the stream principle: the dock's slot over the composer. */
+  dock?: boolean;
 }
 
-const AgentComposer = ({ agentId, threadId, hasModelList, hideModelSwitcher, runOptionsSlot }: AgentComposerProps) => {
+const AgentComposer = ({
+  agentId,
+  threadId,
+  hasModelList,
+  hideModelSwitcher,
+  runOptionsSlot,
+  principle = false,
+  dock = false,
+}: AgentComposerProps) => {
   const { threadInput: text, setThreadInput, updateDraft, draftStatus } = useResolvedThreadInput();
   const features = useAgentChatFeatures();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -379,6 +496,9 @@ const AgentComposer = ({ agentId, threadId, hasModelList, hideModelSwitcher, run
   useComposerAutofocus(textareaRef, { threadId, disabled: inputDisabled });
 
   const isEmpty = text.trim().length === 0 && attachments.length === 0 && annotations.length === 0;
+  // By the principle the composer is the stream's `raised` message block: its parts take the block's attributes, and
+  // the register places its text and its action row by the block's rule.
+  const block = principle ? messageBlockSlot : undefined;
   const sendBlocked = isRunning && !canSendWhileStreaming;
   const showModelSwitcher = Boolean(agentId && !hasModelList && !hideModelSwitcher);
   const shownError = submitError || draftStatus?.error;
@@ -458,18 +578,24 @@ const AgentComposer = ({ agentId, threadId, hasModelList, hideModelSwitcher, run
       )}
       <ComposerFileDrop disabled={!canExecuteAgent || draftStatus?.restoring}>
         <Composer
+          {...(principle ? messageBlockProps('raised') : undefined)}
           className="relative"
           onSubmit={event => {
             event.preventDefault();
             void submit();
           }}
         >
+          {dock && <StreamDock />}
           <ComposerRing busy={isRunning}>
             <ComposerBox sendingPulseKey={sendPulseKey}>
               {features.slots?.composerAnnotations ?? <ComposerAnnotations />}
               <ChatComposerAttachments />
               <ComposerInput
+                {...block?.text}
                 ref={textareaRef}
+                // By the principle the text always has its own row above the actions, so it starts where the dock does.
+                variant={principle ? 'textarea' : undefined}
+                className={principle ? 'min-h-0' : undefined}
                 value={text}
                 placeholder={canExecuteAgent ? 'Enter your message' : "You don't have permission to execute agents"}
                 onChange={event => {
@@ -490,8 +616,9 @@ const AgentComposer = ({ agentId, threadId, hasModelList, hideModelSwitcher, run
                 disabled={inputDisabled}
               />
               {showModelSwitcher && features.slots?.modelWarning}
-              <ComposerActions>
+              <ComposerActions {...block?.actions}>
                 <ComposerActionRow
+                  block={Boolean(block)}
                   canExecute={canExecuteAgent}
                   agentId={agentId}
                   runOptionsSlot={runOptionsSlot}
@@ -532,6 +659,8 @@ interface ComposerActionRowProps {
   modelSwitcher?: React.ReactNode;
   modelSettings?: AgentChatSlots['modelSettings'];
   voiceCallButton?: React.ReactNode;
+  /** By the stream principle: the groups are the raised message block's start and end. */
+  block?: boolean;
 }
 
 const ComposerActionRow = ({
@@ -548,14 +677,15 @@ const ComposerActionRow = ({
   modelSwitcher,
   modelSettings,
   voiceCallButton,
+  block = false,
 }: ComposerActionRowProps) => {
   return (
     <>
-      <ComposerActionsStart>
+      <ComposerActionsStart {...(block ? messageBlockSlot.start : undefined)}>
         {canExecute && <AttachFileMenu />}
         <ComposerActionsDetail>{runOptionsSlot}</ComposerActionsDetail>
       </ComposerActionsStart>
-      <ComposerActionsEnd>
+      <ComposerActionsEnd {...(block ? messageBlockSlot.end : undefined)}>
         {showModelSwitcher && agentId && (
           <>
             {modelSwitcher}

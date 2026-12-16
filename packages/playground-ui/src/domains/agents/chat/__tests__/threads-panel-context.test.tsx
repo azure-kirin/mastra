@@ -5,18 +5,21 @@ import { describe, expect, it } from 'vitest';
 import { ThreadsPanelProvider } from '../threads-panel-context';
 import { useThreadsPanel } from '../use-threads-panel';
 
-function ThreadsPanel() {
+function ThreadsPanel({ startsClosed = false }: { startsClosed?: boolean }) {
   const panel = useThreadsPanel();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!startsClosed);
 
   useEffect(() => {
-    panel?.registerPanel({
-      collapse: () => setOpen(false),
-      expand: () => setOpen(true),
-      toggle: () => setOpen(current => !current),
-    });
+    panel?.registerPanel(
+      {
+        collapse: () => setOpen(false),
+        expand: () => setOpen(true),
+        toggle: () => setOpen(current => !current),
+      },
+      startsClosed,
+    );
     return () => panel?.registerPanel(null);
-  }, [panel]);
+  }, [panel, startsClosed]);
 
   return (
     <>
@@ -69,6 +72,22 @@ describe('ThreadsPanelProvider', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Open empty chat' }));
       fireEvent.click(screen.getByRole('button', { name: 'Refresh threads' }));
+      expect(screen.getByText('Threads visible')).toBeTruthy();
+    });
+  });
+
+  describe('when the panel starts closed by default', () => {
+    it('stays closed after the first message until the person opens it', () => {
+      render(
+        <ThreadsPanelProvider>
+          <ThreadsPanel startsClosed />
+        </ThreadsPanelProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open empty chat' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh threads' }));
+      expect(screen.getByText('Threads hidden')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle threads' }));
       expect(screen.getByText('Threads visible')).toBeTruthy();
     });
   });

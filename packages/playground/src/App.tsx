@@ -5,6 +5,7 @@ import { LinkComponentProvider } from '@mastra/playground-ui/lib/framework';
 import { MastraReactProvider } from '@mastra/react';
 import { createFetchWithRefresh } from '@mastra/react/hooks/auth';
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Outlet, useNavigate, redirect } from 'react-router';
 import type { LoaderFunctionArgs, RouteObject } from 'react-router';
 import { AgentBuilderRootLayout } from './domains/agent-builder/layouts/agent-builder-root-layout';
@@ -40,6 +41,7 @@ import Agents from './pages/agents';
 import AgentSession from './pages/agents/agent/session';
 import AgentThread from './pages/agents/agent/thread';
 import AgentPlayground from './pages/agents/agent-playground';
+import AgentSchedules from './pages/agents/agent-schedules';
 import AgentTraces from './pages/agents/agent-traces';
 import CmsAgentAgentsPage from './pages/cms/agents/agents';
 import { CreateLayoutWrapper } from './pages/cms/agents/create-layout';
@@ -390,6 +392,7 @@ export const routes: RouteObject[] = [
           { path: 'settings', loader: legacyAgentSettingsLoader },
           ...(isExperimentalFeatures ? [{ path: 'editor', element: <AgentPlayground /> }] : []),
           { path: 'traces', element: <AgentTraces /> },
+          { path: 'schedules', element: <AgentSchedules /> },
           {
             // Channels is configuration, not a tool tab: it now lives in the
             // agent overview side panel. Keep old links working.
@@ -557,7 +560,8 @@ function App() {
   );
 }
 
-export default function AppWrapper() {
+/** `overlay`: drawn beside the app inside its query client (the demo layer's step control). */
+export default function AppWrapper({ overlay }: { overlay?: ReactNode }) {
   const protocol = window.MASTRA_SERVER_PROTOCOL || 'http';
   const host = window.MASTRA_SERVER_HOST || 'localhost';
   const port = window.MASTRA_SERVER_PORT || 4111;
@@ -571,6 +575,7 @@ export default function AppWrapper() {
       <StudioConfigProvider endpoint={endpoint} defaultApiPrefix={apiPrefix}>
         <App />
       </StudioConfigProvider>
+      {overlay}
     </PlaygroundQueryClient>
   );
 }
