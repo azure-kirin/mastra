@@ -5,6 +5,7 @@ import { LinkComponentProvider } from '@mastra/playground-ui/lib/framework';
 import { MastraReactProvider } from '@mastra/react';
 import { createFetchWithRefresh } from '@mastra/react/hooks/auth';
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Outlet, useNavigate, redirect } from 'react-router';
 import type { LoaderFunctionArgs, RouteObject } from 'react-router';
 import { AgentBuilderRootLayout } from './domains/agent-builder/layouts/agent-builder-root-layout';
@@ -557,7 +558,8 @@ function App() {
   );
 }
 
-export default function AppWrapper() {
+/** `overlay`: drawn beside the app inside its query client (the demo layer's step control). */
+export default function AppWrapper({ overlay }: { overlay?: ReactNode }) {
   const protocol = window.MASTRA_SERVER_PROTOCOL || 'http';
   const host = window.MASTRA_SERVER_HOST || 'localhost';
   const port = window.MASTRA_SERVER_PORT || 4111;
@@ -571,6 +573,7 @@ export default function AppWrapper() {
       <StudioConfigProvider endpoint={endpoint} defaultApiPrefix={apiPrefix}>
         <App />
       </StudioConfigProvider>
+      {overlay}
     </PlaygroundQueryClient>
   );
 }
