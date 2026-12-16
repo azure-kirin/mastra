@@ -8,10 +8,12 @@ import {
   traceFilterOperatorParam,
 } from '@mastra/playground-ui/domains/traces/trace-filters';
 import { useCopyToClipboard } from '@mastra/playground-ui/hooks/use-copy-to-clipboard';
+import { IconCalendarClock4 } from '@mastra/playground-ui/icons/central/IconCalendarClock4';
 import { KeyboardScope } from '@mastra/playground-ui/keyboard/keyboard-shortcuts-context';
 import { useKeydown } from '@mastra/playground-ui/keyboard/use-keydown';
 import { useLinkComponent } from '@mastra/playground-ui/lib/framework';
 import { useAgent } from '@mastra/react/hooks/agents';
+import { useSchedules } from '@mastra/react/hooks/schedules';
 import type { ReactNode } from 'react';
 import { matchPath, useParams, useLocation, useNavigate } from 'react-router';
 import { useCanCreateAgent } from '@/domains/agent-builder/hooks/use-can-create-agent';
@@ -37,7 +39,11 @@ const AgentShortcuts = ({ agentId }: { agentId: string }) => {
 const THREAD_FILTER_PARAM = TRACE_PROPERTY_FILTER_PARAM_BY_FIELD.threadId;
 
 /** The conversation the user is looking at: the open thread on Chat, or the thread Traces is filtered to. */
-function getConversationThreadId(activeTab: 'chat' | 'versions' | 'traces' | 'none', pathname: string, search: string) {
+function getConversationThreadId(
+  activeTab: 'chat' | 'versions' | 'traces' | 'schedules' | 'none',
+  pathname: string,
+  search: string,
+) {
   if (activeTab === 'chat') {
     const threadId = matchPath('/agents/:agentId/threads/:threadId', pathname)?.params.threadId;
     return threadId === 'new' ? undefined : threadId;
@@ -79,14 +85,33 @@ export const AgentLayout = ({ children }: { children: ReactNode }) => {
   const defaultProvider = cleanProviderId(agent?.provider ?? '');
   const defaultModel = agent?.modelId ?? '';
 
-  const activeTab: 'chat' | 'versions' | 'traces' | 'none' = location.pathname.includes('/threads')
+  const activeTab: 'chat' | 'versions' | 'traces' | 'schedules' | 'none' = location.pathname.includes('/threads')
     ? 'chat'
     : location.pathname.includes('/editor')
       ? 'versions'
       : location.pathname.includes('/traces')
         ? 'traces'
-        : 'none';
+        : location.pathname.endsWith('/schedules')
+          ? 'schedules'
+          : 'none';
   const threadId = getConversationThreadId(activeTab, location.pathname, location.search);
+  // By the stream principle the agent's schedules are a tab, shown only while the agent has some: no dead tab.
+  const { data: agentSchedules } = useSchedules({
+    agentId,
+    queryOptions: { enabled: principleOn && Boolean(agentId) },
+  });
+  const scheduleCount = principleOn ? (agentSchedules?.length ?? 0) : 0;
+  const extraTabs =
+    scheduleCount > 0
+      ? [
+          {
+            id: 'schedules',
+            href: `/agents/${agentId}/schedules`,
+            label: `Schedules (${scheduleCount})`,
+            icon: <IconCalendarClock4 />,
+          },
+        ]
+      : undefined;
   const tracesHref = threadId
     ? `/agents/${agentId}/traces?${new URLSearchParams({ [THREAD_FILTER_PARAM]: threadId })}`
     : `/agents/${agentId}/traces`;
@@ -128,6 +153,7 @@ export const AgentLayout = ({ children }: { children: ReactNode }) => {
             versionsHref: `/agents/${agentId}/editor`,
             showPlayground,
             showObservability,
+            extraTabs,
           }}
           config={
             activeTab === 'versions'

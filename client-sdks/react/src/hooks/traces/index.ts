@@ -40,3 +40,4 @@ export * from './use-trace-filter-suggestions';
 export * from './use-traces-capabilities';
 export * from './use-traces-histogram';
 export * from './use-traces-list-source';
+export * from './use-run-traces';

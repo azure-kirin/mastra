@@ -6,11 +6,13 @@ import { WorkflowsList } from '@mastra/playground-ui/domains/workflows/component
 import type { WorkflowsSort } from '@mastra/playground-ui/domains/workflows/components/workflows-list/workflows-sort';
 import { IconCalendarClock4 } from '@mastra/playground-ui/icons/central/IconCalendarClock4';
 import { is401UnauthorizedError, is403ForbiddenError } from '@mastra/playground-ui/utils/errors';
+import { useSchedules } from '@mastra/react/hooks/schedules';
 import { useWorkflows, useWorkflowsRunCounts } from '@mastra/react/hooks/workflows';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { WorkflowsLoadError } from '@/domains/workflows/workflows-load-error';
 import { WorkflowsPageLayout } from '@/domains/workflows/workflows-page-layout';
+import { useStreamPrincipleSwitch } from '@/lib/ai-ui/stream-principle';
 
 /** An ended session or a revoked permission hides even the workflows already loaded: the person must act on it. */
 const hidesLoadedWorkflows = (error: Error) => is401UnauthorizedError(error) || is403ForbiddenError(error);
@@ -25,6 +27,17 @@ export default function Workflows() {
   const hasNoWorkflows = workflows !== undefined && Object.keys(workflows).length === 0;
   // Asked for with the workflows rather than after them, and polled only while there is a list to count for.
   const runCounts = useWorkflowsRunCounts({ queryOptions: { enabled: !failure && !hasNoWorkflows } });
+  // By the stream principle a project with no workflows still shows the way to its schedules, when it has any: an
+  // agent's schedules live there too. Asked only for the empty state.
+  const principle = useStreamPrincipleSwitch();
+  const { data: schedules } = useSchedules({ queryOptions: { enabled: principle && hasNoWorkflows } });
+  const hasSchedules = principle && (schedules?.length ?? 0) > 0;
+
+  const schedulesButton = (
+    <Button render={<Link to="/workflows/schedules" />} variant="primary" icon={<IconCalendarClock4 />}>
+      Schedules
+    </Button>
+  );
 
   const actionRow = (
     <ActionRow>
@@ -38,11 +51,7 @@ export default function Workflows() {
           />
         </div>
       </ActionRow.Start>
-      <ActionRow.End>
-        <Button render={<Link to="/workflows/schedules" />} variant="primary" icon={<IconCalendarClock4 />}>
-          Schedules
-        </Button>
-      </ActionRow.End>
+      <ActionRow.End>{schedulesButton}</ActionRow.End>
     </ActionRow>
   );
 
@@ -62,7 +71,15 @@ export default function Workflows() {
   }
   if (!workflows || hasNoWorkflows) {
     return (
-      <WorkflowsPageLayout>
+      <WorkflowsPageLayout
+        actionRow={
+          hasSchedules ? (
+            <ActionRow>
+              <ActionRow.End>{schedulesButton}</ActionRow.End>
+            </ActionRow>
+          ) : undefined
+        }
+      >
         <NoWorkflowsInfo />
       </WorkflowsPageLayout>
     );

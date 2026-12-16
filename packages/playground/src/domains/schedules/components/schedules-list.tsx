@@ -3,6 +3,8 @@ import { DataList, DataListSkeleton, useDataListKeyboard } from '@mastra/playgro
 import type { DataListSort } from '@mastra/playground-ui/components/DataList';
 import { RelativeTimestamp } from '@mastra/playground-ui/components/RelativeTimestamp';
 import { Txt } from '@mastra/playground-ui/components/Txt';
+import { StateMark, cadenceWords } from '@mastra/playground-ui/domains/chat/stream';
+import type { ScheduleState } from '@mastra/playground-ui/domains/chat/stream';
 import { useLinkComponent } from '@mastra/playground-ui/lib/framework';
 import { sortBy } from '@mastra/playground-ui/sort/sort-by';
 import type { ListSort } from '@mastra/playground-ui/sort/sort-by';
@@ -13,12 +15,26 @@ import { WorkflowRunStatusInline } from './workflow-run-status-inline';
 export type SchedulesSortKey = 'target' | 'status' | 'nextFireAt' | 'lastFireAt';
 export type SchedulesSort = ListSort<SchedulesSortKey>;
 
+/** What the chat knows of a schedule beyond its record: its state in the chat's words and how many runs it has had. */
+export interface ScheduleFigures {
+  state: ScheduleState;
+  runs?: number;
+  runsMore?: boolean;
+}
+
 export interface SchedulesListProps {
   schedules: ScheduleResponse[];
   isLoading: boolean;
   search?: string;
   sort?: SchedulesSort;
   onSortChange?: (direction: DataListSort, key: SchedulesSortKey) => void;
+  /**
+   * By the stream principle: the chat's state words, the cadence in words, the next run as the dock says it and each
+   * schedule's run count, in the facts' order (cadence · next run · runs). Off, the list ships as is.
+   */
+  principle?: boolean;
+  /** Each schedule's figures, by id, for `principle`. */
+  figures?: Record<string, ScheduleFigures | undefined>;
 }
 
 const sortAccessors = {
@@ -29,8 +45,21 @@ const sortAccessors = {
 };
 
 const COLUMNS = 'minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) auto auto auto';
+const PRINCIPLE_COLUMNS = 'minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) auto auto auto auto';
 
-export function SchedulesList({ schedules, isLoading, search = '', sort, onSortChange }: SchedulesListProps) {
+/** A schedule's state when its runs are not read yet: what the server holds, in the chat's words. */
+const stateOfStatus = (status: ScheduleResponse['status']): ScheduleState =>
+  status === 'active' ? 'running' : status === 'completed' ? 'done' : 'paused';
+
+export function SchedulesList({
+  schedules,
+  isLoading,
+  search = '',
+  sort,
+  onSortChange,
+  principle = false,
+  figures = {},
+}: SchedulesListProps) {
   const { paths, Link } = useLinkComponent();
 
   const filtered = useMemo(() => {
@@ -45,8 +74,9 @@ export function SchedulesList({ schedules, isLoading, search = '', sort, onSortC
 
   const { containerRef, getRowProps } = useDataListKeyboard({ count: filtered.length, global: true });
 
+  const columns = principle ? PRINCIPLE_COLUMNS : COLUMNS;
   if (isLoading) {
-    return <DataListSkeleton columns={COLUMNS} />;
+    return <DataListSkeleton columns={columns} />;
   }
 
   const header = (key: SchedulesSortKey, label: string) =>
@@ -63,13 +93,14 @@ export function SchedulesList({ schedules, isLoading, search = '', sort, onSortC
     );
 
   return (
-    <DataList columns={COLUMNS} className="min-w-0" scrollRef={containerRef}>
+    <DataList columns={columns} className="min-w-0" scrollRef={containerRef}>
       <DataList.Top>
         {header('target', 'Target')}
         <DataList.TopCell>Schedule ID</DataList.TopCell>
-        <DataList.TopCell>Cron</DataList.TopCell>
+        <DataList.TopCell>{principle ? 'Cadence' : 'Cron'}</DataList.TopCell>
         {header('status', 'Status')}
-        {header('nextFireAt', 'Next fire')}
+        {header('nextFireAt', principle ? 'Next run' : 'Next fire')}
+        {principle && <DataList.TopCell align="end">Runs</DataList.TopCell>}
         {header('lastFireAt', 'Last run')}
       </DataList.Top>
 
@@ -84,22 +115,28 @@ export function SchedulesList({ schedules, isLoading, search = '', sort, onSortC
               {s.id}
             </Txt>
           </DataList.Cell>
-          <DataList.Cell>
-            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <Txt as="span" variant="caption" font="mono">
-                {s.cron ?? (s.runAt ? `once @ ${new Date(s.runAt).toLocaleString()}` : '—')}
-              </Txt>
-              {s.timezone ? (
-                <Txt as="span" variant="meta" tone="muted">
-                  {s.timezone}
-                </Txt>
-              ) : null}
-            </span>
-          </DataList.Cell>
-          <DataList.Cell>
-            <ScheduleStatusText status={s.status} />
-          </DataList.Cell>
-          <DataList.Cell>{s.nextFireAt ? <RelativeTimestamp value={s.nextFireAt} /> : '—'}</DataList.Cell>
+          {principle ? (
+            <PrincipleCells schedule={s} figures={figures[s.id]} />
+          ) : (
+            <>
+              <DataList.Cell>
+                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                  <Txt as="span" variant="caption" font="mono">
+                    {s.cron ?? (s.runAt ? `once @ ${new Date(s.runAt).toLocaleString()}` : '—')}
+                  </Txt>
+                  {s.timezone ? (
+                    <Txt as="span" variant="meta" tone="muted">
+                      {s.timezone}
+                    </Txt>
+                  ) : null}
+                </span>
+              </DataList.Cell>
+              <DataList.Cell>
+                <ScheduleStatusText status={s.status} />
+              </DataList.Cell>
+              <DataList.Cell>{s.nextFireAt ? <RelativeTimestamp value={s.nextFireAt} /> : '—'}</DataList.Cell>
+            </>
+          )}
           <DataList.Cell>
             {s.lastRun ? (
               <span className="inline-flex items-center gap-2 whitespace-nowrap">
@@ -119,5 +156,32 @@ export function SchedulesList({ schedules, isLoading, search = '', sort, onSortC
         </DataList.RowLink>
       ))}
     </DataList>
+  );
+}
+
+/**
+ * A schedule's cadence, state, next run and run count as the chat says them: "every minute", Running, the next run
+ * only while it runs ("on resume" while paused), the count once it has run.
+ */
+function PrincipleCells({ schedule, figures }: { schedule: ScheduleResponse; figures?: ScheduleFigures }) {
+  const state = figures?.state ?? stateOfStatus(schedule.status);
+  const runs = figures?.runs;
+  return (
+    <>
+      <DataList.Cell tone="ink">{schedule.cron ? cadenceWords(schedule.cron) : 'once'}</DataList.Cell>
+      <DataList.Cell>
+        <StateMark state={state} />
+      </DataList.Cell>
+      <DataList.Cell numeric>
+        {schedule.status === 'paused' ? (
+          'on resume'
+        ) : schedule.status === 'active' && schedule.nextFireAt ? (
+          <RelativeTimestamp value={schedule.nextFireAt} />
+        ) : null}
+      </DataList.Cell>
+      <DataList.Cell align="end" numeric>
+        {runs ? `${runs}${figures?.runsMore ? '+' : ''}` : null}
+      </DataList.Cell>
+    </>
   );
 }

@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import WorkflowsPage from '..';
-import { listedWorkflows, noWorkflows, runCounts } from './fixtures/workflows';
+import { agentSchedules, listedWorkflows, noWorkflows, runCounts } from './fixtures/workflows';
 import { TestLinkProvider } from '@/test/link-provider';
 import { server } from '@/test/msw-server';
 import { renderWithProviders, TEST_BASE_URL } from '@/test/render';
@@ -159,6 +159,35 @@ describe('Workflows page', () => {
   });
 
   describe('when there are no workflows', () => {
+    it('still leads to the schedules when there are some', async () => {
+      serveWorkflows(noWorkflows);
+      serveRunCounts();
+      server.use(http.get(`${TEST_BASE_URL}/api/schedules`, () => HttpResponse.json(agentSchedules)));
+      renderPage();
+
+      expect(await screen.findByRole('heading', { name: 'No Workflows yet' })).not.toBeNull();
+      expect((await screen.findByRole('link', { name: 'Schedules' })).getAttribute('href')).toBe(
+        '/workflows/schedules',
+      );
+    });
+
+    it('shows no way to schedules when there are none', async () => {
+      serveWorkflows(noWorkflows);
+      serveRunCounts();
+      const onSchedules = vi.fn<() => void>();
+      server.use(
+        http.get(`${TEST_BASE_URL}/api/schedules`, () => {
+          onSchedules();
+          return HttpResponse.json({ schedules: [] });
+        }),
+      );
+      renderPage();
+
+      expect(await screen.findByRole('heading', { name: 'No Workflows yet' })).not.toBeNull();
+      await waitFor(() => expect(onSchedules).toHaveBeenCalled());
+      expect(screen.queryByRole('link', { name: 'Schedules' })).toBeNull();
+    });
+
     it('explains where to start', async () => {
       serveWorkflows(noWorkflows);
       serveRunCounts();

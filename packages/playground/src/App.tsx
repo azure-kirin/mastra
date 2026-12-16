@@ -41,6 +41,7 @@ import Agents from './pages/agents';
 import AgentSession from './pages/agents/agent/session';
 import AgentThread from './pages/agents/agent/thread';
 import AgentPlayground from './pages/agents/agent-playground';
+import AgentSchedules from './pages/agents/agent-schedules';
 import AgentTraces from './pages/agents/agent-traces';
 import CmsAgentAgentsPage from './pages/cms/agents/agents';
 import { CreateLayoutWrapper } from './pages/cms/agents/create-layout';
@@ -391,6 +392,7 @@ export const routes: RouteObject[] = [
           { path: 'settings', loader: legacyAgentSettingsLoader },
           ...(isExperimentalFeatures ? [{ path: 'editor', element: <AgentPlayground /> }] : []),
           { path: 'traces', element: <AgentTraces /> },
+          { path: 'schedules', element: <AgentSchedules /> },
           {
             // Channels is configuration, not a tool tab: it now lives in the
             // agent overview side panel. Keep old links working.

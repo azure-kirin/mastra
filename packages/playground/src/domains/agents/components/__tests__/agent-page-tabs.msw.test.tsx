@@ -1,3 +1,4 @@
+import type { ListSchedulesResponse } from '@mastra/client-js';
 import { TooltipProvider } from '@mastra/playground-ui/components/Tooltip';
 import { LinkComponentProvider } from '@mastra/playground-ui/lib/framework';
 import { MastraReactProvider } from '@mastra/react';
@@ -12,6 +13,23 @@ import { AgentLayout } from '../../agent-layout';
 import { systemPackages } from './fixtures/channels';
 import { agentsResponse, v2Agent } from './fixtures/composer-model-settings';
 import { server } from '@/test/msw-server';
+
+const agentSchedules: ListSchedulesResponse = {
+  schedules: [
+    {
+      id: 'agent_1',
+      agentId: 'agent-1',
+      threadId: 'thread-1',
+      resourceId: 'agent-1',
+      prompt: 'Report the price',
+      cron: '* * * * *',
+      status: 'active',
+      nextFireAt: 1_700_000_060_000,
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+    },
+  ],
+};
 
 vi.mock('@mastra/playground-ui/utils/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -95,6 +113,38 @@ afterEach(() => {
 });
 
 describe('AgentLayout tool tabs', () => {
+  describe('when the agent has schedules', () => {
+    it('adds a Schedules tab with their count, to the agent’s schedules', async () => {
+      server.use(
+        ...commonHandlers(),
+        http.get(`${BASE_URL}/api/schedules`, ({ request }) =>
+          HttpResponse.json(
+            new URL(request.url).searchParams.get('agentId') === 'agent-1' ? agentSchedules : { schedules: [] },
+          ),
+        ),
+      );
+      renderLayout();
+
+      const tab = await screen.findByRole('link', { name: 'Schedules (1)' });
+      expect(tab.getAttribute('href')).toBe('/agents/agent-1/schedules');
+    });
+  });
+
+  describe('when the agent has no schedules', () => {
+    it('shows no Schedules tab', async () => {
+      server.use(
+        ...commonHandlers(),
+        http.get(`${BASE_URL}/api/schedules`, () => HttpResponse.json({ schedules: [] })),
+      );
+      const { queryClient } = renderLayout();
+
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['schedules', { agentId: 'agent-1' }])?.status).toBe('success'),
+      );
+      expect(screen.queryByRole('link', { name: /Schedules/ })).toBeNull();
+    });
+  });
+
   describe('when the editor is unavailable', () => {
     it('replaces the Editor tab with a disabled icon button', async () => {
       server.use(...commonHandlers());

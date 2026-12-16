@@ -9,6 +9,8 @@ export * from './model';
 export * from './object-link';
 export * from './read';
 export * from './schedule-block';
+export * from './schedule-page';
+export * from './schedule-runs';
 export * from './stream-actions';
 export * from './stream-dock';
 export * from './stream-register';
