@@ -114,8 +114,10 @@ export const Crumb = ({
                 : cn(quietTextHover, 'max-w-48 cursor-pointer hover:bg-fill-subtle active:bg-fill'),
             className,
           )}
-          to={to}
-          href={href}
+          // Only the target the caller gave: an explicit `to={undefined}` would override the `to` a host link builds
+          // from `href`, and a router link resolves it to the current page.
+          {...(to !== undefined && { to })}
+          {...(href !== undefined && { href })}
           {...props}
         >
           {icon && (
